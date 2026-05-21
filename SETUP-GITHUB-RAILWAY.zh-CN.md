@@ -17,7 +17,7 @@
 ## 第 1 步：注册 GitHub（免费）
 
 1. 打开：https://github.com/signup  
-2. 用常用邮箱注册，记住 **用户名**（例如 `faye5`）。  
+2. 用常用邮箱注册，记住 **用户名**（您的账号：**fayewang-dot**）。  
 3. 验证邮箱后即可使用。
 
 ---
@@ -38,7 +38,7 @@
    - **Visibility**：Private（推荐）或 Public
    - **不要**勾选 “Add a README”（本地已有代码）
 3. 点 **Create repository**，记下页面上的仓库地址，形如：  
-   `https://github.com/您的用户名/l-real-estate-sales.git`
+   `https://github.com/fayewang-dot/l-real-estate-sales.git`
 
 ---
 
