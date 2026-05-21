@@ -1,0 +1,10 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/"
+restartPolicyType = "ON_FAILURE"
+
+# In Railway dashboard: add a Volume mounted at /data
+# Set env: DATA_DIR=/data, NEXT_PUBLIC_APP_URL=https://your-app.up.railway.app, PORTAL_PASSWORD=your-secret

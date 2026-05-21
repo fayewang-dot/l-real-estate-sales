@@ -1,0 +1,48 @@
+{
+  "records": [
+    {
+      "id": "docklands-889-collins",
+      "address": "2801N/889 Collins Street",
+      "suburb": "Docklands",
+      "propertyType": "Apartment",
+      "bedrooms": 2,
+      "bathrooms": 2,
+      "carSpaces": 1,
+      "landSize": null,
+      "internalSize": null,
+      "soldPrice": 938000,
+      "soldDate": "2025-11",
+      "imageUrl": null,
+      "manualImageUrl": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200&q=80",
+      "highlights": ["Best price in building", "Multiple buyer competition"],
+      "listingUrl": "https://lrealestate.com.au/buy/sold/",
+      "agency": "L Real Estate",
+      "agent": null,
+      "prestigeScore": 88,
+      "isFeatured": true,
+      "scrapedAt": "2026-05-20T00:00:00.000Z"
+    },
+    {
+      "id": "south-yarra-toorak-rd",
+      "address": "12/42 Toorak Road West",
+      "suburb": "South Yarra",
+      "propertyType": "Apartment",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "carSpaces": 2,
+      "landSize": null,
+      "internalSize": null,
+      "soldPrice": 1925000,
+      "soldDate": "2026-01",
+      "imageUrl": null,
+      "manualImageUrl": "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=80",
+      "highlights": ["North aspect", "Prestige fit-out"],
+      "listingUrl": "https://lrealestate.com.au/buy/sold/",
+      "agency": "L Real Estate",
+      "agent": null,
+      "prestigeScore": 95,
+      "isFeatured": true,
+      "scrapedAt": "2026-05-20T00:00:00.000Z"
+    }
+  ]
+}
