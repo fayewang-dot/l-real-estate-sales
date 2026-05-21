@@ -1,9 +1,10 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { getDataDir } from "@/lib/data-dir";
 import type { PropertyInput, SalesRecord } from "@/lib/types";
 
-const DATA_FILE = path.join(process.cwd(), ".data", "sales-records.json");
-const OVERRIDES_FILE = path.join(process.cwd(), ".data", "sales-image-overrides.json");
+const DATA_FILE = path.join(getDataDir(), "sales-records.json");
+const OVERRIDES_FILE = path.join(getDataDir(), "sales-image-overrides.json");
 
 type Store = { records: SalesRecord[]; lastSync: string | null };
 type Overrides = Record<string, { manualImageUrl?: string }>;

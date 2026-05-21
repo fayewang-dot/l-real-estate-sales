@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateProposalContent } from "@/lib/claude";
 import { getAllSalesRecords, matchPrestigeSales } from "@/lib/sales-records";
-import { getProposalById, saveGenerated } from "@/lib/store";
+import { getProposalById, saveGenerated, updateProposal } from "@/lib/store";
 import type { PropertyInput } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     const generated = await generateProposalContent(body.property, selected);
 
     if (body.proposalId) {
+      await updateProposal(body.proposalId, body.property);
       await saveGenerated(body.proposalId, generated);
       const saved = await getProposalById(body.proposalId);
       if (!saved) {

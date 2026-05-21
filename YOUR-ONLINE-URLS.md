@@ -1,48 +1,57 @@
-# fayewang-dot — 您的上线信息
+# fayewang-dot — 您的正式公网地址（已上线）
 
-## GitHub
+**公网根域名：**
 
-| 项目 | 地址 |
+```
+https://l-real-estate-sales-production.up.railway.app
+```
+
+---
+
+## 常用链接
+
+| 用途 | 链接 |
 |------|------|
-| 个人主页 | https://github.com/fayewang-dot |
-| **请创建或确认仓库** | https://github.com/fayewang-dot/l-real-estate-sales |
-| 创建空仓库（一键打开） | https://github.com/new?name=l-real-estate-sales&owner=fayewang-dot |
+| 首页 | https://l-real-estate-sales-production.up.railway.app/ |
+| Agent 登录 | https://l-real-estate-sales-production.up.railway.app/portal/login |
+| 提案历史 | https://l-real-estate-sales-production.up.railway.app/portal |
+| 新建提案 | https://l-real-estate-sales-production.up.railway.app/create |
+| 示例业主页（需先 seed） | https://l-real-estate-sales-production.up.railway.app/p/south-yarra-demo-prestige |
 
-> 当前 GitHub 上还没有 `l-real-estate-sales` 仓库（或名称不同）。  
-> 请在 GitHub 新建空仓库，名称填 **`l-real-estate-sales`**，不要勾选 README，然后双击 **`一键上线.bat`** 推送。
-
-推送命令（在项目文件夹 PowerShell）：
-
-```powershell
-& "C:\Program Files\Git\bin\git.exe" push -u origin main
-```
+GitHub：https://github.com/fayewang-dot/l-real-estate-sales
 
 ---
 
-## Railway（连接上述仓库后）
+## Railway 环境变量（请对照 Variables）
 
-1. https://railway.com/new → Deploy from GitHub → 选 `fayewang-dot/l-real-estate-sales`
-2. Volume 挂载：`/data`
-3. 环境变量：
+| 变量 | 应设为 |
+|------|--------|
+| `DATA_DIR` | `/data` |
+| `NEXT_PUBLIC_APP_URL` | `https://l-real-estate-sales-production.up.railway.app`（无末尾 `/`） |
+| `PORTAL_PASSWORD` | 您自设的密码 |
 
-```
-DATA_DIR=/data
-NEXT_PUBLIC_APP_URL=https://<Railway 生成的域名>
-PORTAL_PASSWORD=<您自设的密码>
-```
+改 `NEXT_PUBLIC_APP_URL` 后务必 **Redeploy**。
 
-4. Networking → Generate Domain
+Volume 挂载路径：`/data`
 
 ---
 
-## 部署完成后的地址（把 `<域名>` 换成 Railway 实际域名）
+## 检测结果（最近一次）
 
-| 用途 | URL |
-|------|-----|
-| 首页 | `https://<域名>/` |
-| Agent 登录 | `https://<域名>/portal/login` |
-| 示例提案 | `https://<域名>/p/south-yarra-demo-prestige` |
+| 页面 | 状态 |
+|------|------|
+| 首页 `/` | 正常 |
+| `/portal/login` | 正常 |
+| `/create` | 正常 |
+| 示例 `/p/south-yarra-demo-prestige` | 404（尚未写入演示数据，见下） |
 
-本地 Git 远程已配置为：
+### 若要示例链接可打开
 
-`https://github.com/fayewang-dot/l-real-estate-sales.git`
+在 Railway → 服务 → **Shell**（或一次性命令）执行：
+
+```bash
+npm run seed:demo
+npm run import-sales-seed
+```
+
+然后再打开示例链接。

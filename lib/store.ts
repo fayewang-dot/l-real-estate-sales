@@ -1,10 +1,11 @@
 import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import { getDataDir } from "@/lib/data-dir";
 import { buildProposalSlug } from "@/lib/slug";
 import type { GeneratedContent, Proposal, PropertyInput } from "@/lib/types";
 
-const DATA_DIR = process.env.DATA_DIR?.trim() || path.join(process.cwd(), ".data");
+const DATA_DIR = getDataDir();
 const FILE = path.join(DATA_DIR, "proposals.json");
 
 type Store = { proposals: Proposal[] };
@@ -99,13 +100,12 @@ export async function publishProposal(id: string): Promise<Proposal | null> {
   if (!existing) return null;
 
   const slug =
-    existing.status === "published"
-      ? existing.slug
-      : buildProposalSlug(existing.suburb, existing.property_address);
+    existing.slug?.trim() ||
+    buildProposalSlug(existing.suburb, existing.property_address);
 
   return updateProposal(id, {
     status: "published",
     slug,
-    published_at: now(),
+    published_at: existing.published_at ?? now(),
   });
 }

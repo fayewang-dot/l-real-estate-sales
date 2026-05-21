@@ -2,9 +2,11 @@ import { notFound } from "next/navigation";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { PrestigePresentation } from "@/components/PrestigePresentation";
 import { BRAND_NAME } from "@/lib/brand";
-import { publicShareUrl } from "@/lib/env";
+import { publicShareUrl } from "@/lib/share-url";
 import { buildPresentationData } from "@/lib/presentation";
 import { getProposalBySlug } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
 

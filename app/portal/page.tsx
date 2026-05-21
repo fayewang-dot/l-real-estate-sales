@@ -3,9 +3,11 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { CopyShareLink } from "@/components/CopyShareLink";
 import { PortalSignOut } from "@/components/portal/PortalSignOut";
 import { BRAND_NAME } from "@/lib/brand";
-import { publicShareUrl } from "@/lib/env";
+import { publicShareUrl } from "@/lib/share-url";
 import { formatAud } from "@/lib/format";
 import { listProposals } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: `Proposal history — ${BRAND_NAME}`,

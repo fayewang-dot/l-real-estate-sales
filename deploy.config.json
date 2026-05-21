@@ -4,6 +4,7 @@
   "githubRepoUrl": "https://github.com/fayewang-dot/l-real-estate-sales",
   "railwayProjectName": "lre-prestige-sales",
   "suggestedPublicHostname": "lre-prestige-sales",
+  "railwayPublicUrl": "https://l-real-estate-sales-production.up.railway.app",
   "sampleSharePath": "/p/south-yarra-demo-prestige",
   "portalPath": "/portal/login"
 }

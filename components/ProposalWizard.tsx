@@ -10,7 +10,7 @@ import { PrestigeComparablePicker } from "@/components/PrestigeComparablePicker"
 import { LanguageProvider, useLanguage } from "@/components/LanguageProvider";
 import { defaultPropertyInput } from "@/lib/defaults";
 import type { ProposalLanguage } from "@/lib/types";
-import { publicShareUrl } from "@/lib/env";
+import { clientShareUrl } from "@/lib/share-url";
 import { parseAudInput } from "@/lib/format";
 import type {
   ComparableRow,
@@ -129,6 +129,17 @@ export function ProposalWizard() {
     if (!proposalId) return;
     setError(null);
 
+    const saveRes = await fetch(`/api/proposals/${proposalId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ property: form }),
+    });
+    if (!saveRes.ok) {
+      const saveData = await saveRes.json();
+      setError(saveData.error ?? "Failed to save before publish");
+      return;
+    }
+
     const res = await fetch(`/api/proposals/${proposalId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -145,7 +156,7 @@ export function ProposalWizard() {
   }
 
   if (step === "published" && published) {
-    const url = publicShareUrl(published.slug);
+    const url = clientShareUrl(published.slug);
     return (
       <div className="mx-auto max-w-lg px-6 py-20 text-center">
         <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-gold">
