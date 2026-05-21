@@ -24,7 +24,13 @@ if (-not (Test-Path ".git")) {
   & $git init
 }
 
-$ghUser = Read-Host "您的 GitHub 用户名 (例如 faye5)"
+$defaultUser = $config.githubUsername
+if ($defaultUser) {
+  $ghUser = Read-Host "您的 GitHub 用户名 [默认: $defaultUser]"
+  if ([string]::IsNullOrWhiteSpace($ghUser)) { $ghUser = $defaultUser }
+} else {
+  $ghUser = Read-Host "您的 GitHub 用户名 (例如 fayewang-dot)"
+}
 if ([string]::IsNullOrWhiteSpace($ghUser)) {
   Write-Host "已取消。" -ForegroundColor Yellow
   exit 0

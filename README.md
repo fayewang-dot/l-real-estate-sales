@@ -18,11 +18,23 @@ npm run dev
 
 首次使用若缺依赖，先执行一次 `npm install`。
 
-已为你准备好 `.env.local` 和演示数据；**不需要登录**。
+本地需先登录 Agent Portal（密码见 `.env.local` 的 `PORTAL_PASSWORD`）。
 
 - Home: http://localhost:3000  
+- Portal: http://localhost:3000/portal/login  
 - Create: http://localhost:3000/create  
 - Sample: http://localhost:3000/p/south-yarra-demo-prestige  
+
+## 上线到公网（GitHub + Railway）
+
+您还没有远程仓库时：
+
+1. 阅读 **`SETUP-GITHUB-RAILWAY.zh-CN.md`**（注册 GitHub / Railway）  
+2. 双击 **`一键上线.bat`** 推送代码  
+3. 在 Railway 连接该仓库并配置 Volume（`/data`）与环境变量  
+
+预定仓库名：`l-real-estate-sales`  
+预定公网示例：`https://lre-prestige-sales-production.up.railway.app`
 
 ## Features
 
