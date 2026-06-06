@@ -3,8 +3,11 @@ import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Sales OS",
-  description: "Internal real estate sales operations - Melbourne agency MVP",
+  title: "L Real Estate Listings",
+  description: "Internal property sales workflow — L Real Estate",
+  icons: {
+    icon: "/logo/lre-logo.svg",
+  },
 };
 
 export default function RootLayout({

@@ -1,4 +1,4 @@
-import type { AuditEntry, Listing } from "@/types/listing";
+import type { AuditEntry, Listing, ListingOwner } from "@/types/listing";
 
 export function createId(): string {
   return crypto.randomUUID();
@@ -57,6 +57,7 @@ export function createEmptyListing(partial?: Partial<Listing>): Listing {
     accountantDepositEmailSentTo: "",
     accountantDepositEmailSentAt: "",
     accountantDepositEmailNotes: "",
+    owner: "faye" satisfies ListingOwner,
     lifecycleStatus: "pre_market",
     lifecycleStatusManual: false,
     archivedAt: "",

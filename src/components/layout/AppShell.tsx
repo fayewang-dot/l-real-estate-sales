@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 const navItems = [
-  { href: "/", label: "Listings" },
+  { href: "/portal", label: "Portal" },
+  { href: "/faye", label: "Faye" },
+  { href: "/sales", label: "Sales" },
   { href: "/templates", label: "Templates" },
   { href: "/settings/gmail", label: "Gmail" },
   { href: "/settings/payment", label: "Payment" },
@@ -22,7 +25,9 @@ function NavLink({
 }) {
   const pathname = usePathname();
   const active =
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+    href === "/portal"
+      ? pathname === "/portal" || pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <Link
@@ -41,27 +46,33 @@ function NavLink({
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  const isLogin = pathname === "/login";
+
+  const logout = async () => {
+    await fetch("/api/auth/portal/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  };
+
+  if (isLogin) {
+    return <div className="min-h-screen">{children}</div>;
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-40 border-b border-surface-border bg-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">
-              SO
-            </span>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold text-slate-900">Sales OS</p>
-              <p className="hidden text-xs text-slate-500 sm:block">
-                Melbourne agency · MVP
-              </p>
-            </div>
-          </Link>
+          <BrandLogo href="/portal" size="header" />
 
           <nav className="hidden items-center gap-1 md:flex">
             {navItems.map((item) => (
               <NavLink key={item.href} href={item.href} label={item.label} />
             ))}
+            <button type="button" className="btn-ghost text-sm" onClick={logout}>
+              Log out
+            </button>
           </nav>
 
           <button
@@ -90,6 +101,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMenuOpen(false)}
               />
             ))}
+            <button
+              type="button"
+              className="btn-ghost justify-start text-sm"
+              onClick={() => {
+                setMenuOpen(false);
+                logout();
+              }}
+            >
+              Log out
+            </button>
           </nav>
         )}
       </header>
@@ -99,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <footer className="border-t border-surface-border py-4 text-center text-xs text-slate-400">
-        Human review required · No auto-send · Local storage
+        Human review required · No auto-send · Server storage
       </footer>
     </div>
   );

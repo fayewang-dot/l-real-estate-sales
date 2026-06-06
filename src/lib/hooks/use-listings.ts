@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Listing } from "@/types/listing";
 import { listingRepo } from "@/lib/storage";
+import { migrateLocalListingsIfNeeded } from "@/lib/storage/api-listings";
 
 export function useListings() {
   const [listings, setListings] = useState<Listing[]>([]);
@@ -10,9 +11,15 @@ export function useListings() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const data = await listingRepo.getAll();
-    setListings(data);
-    setLoading(false);
+    try {
+      await migrateLocalListingsIfNeeded();
+      const data = await listingRepo.getAll();
+      setListings(data);
+    } catch {
+      setListings([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -33,9 +40,14 @@ export function useListing(id: string | undefined) {
       return;
     }
     setLoading(true);
-    const data = await listingRepo.getById(id);
-    setListing(data);
-    setLoading(false);
+    try {
+      const data = await listingRepo.getById(id);
+      setListing(data);
+    } catch {
+      setListing(null);
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
 
   useEffect(() => {

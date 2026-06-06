@@ -28,6 +28,8 @@ export type ListingLifecycleStatus =
   | "settled"
   | "archived";
 
+export type ListingOwner = "faye" | "sales";
+
 export interface AuditEntry {
   id: string;
   timestamp: string;
@@ -38,6 +40,8 @@ export interface AuditEntry {
 
 export interface Listing {
   id: string;
+  /** Workspace owner — Faye or Sales portal */
+  owner: ListingOwner;
   propertyAddress: string;
   /** Unit / lot number for bank reference lines in buyer emails */
   apartmentNumber: string;

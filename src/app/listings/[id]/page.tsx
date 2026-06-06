@@ -65,7 +65,7 @@ export default function ListingDetailPage() {
       <PageHeader
         title={listing.propertyAddress || "Listing"}
         description={`Workflow ${progress}% complete`}
-        backHref="/"
+        backHref={listing.owner ? `/${listing.owner}` : "/portal"}
         action={
           <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
             <LifecycleBadge status={listing.lifecycleStatus} />

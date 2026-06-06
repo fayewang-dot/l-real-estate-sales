@@ -16,6 +16,7 @@ import type { EmailTemplate, Listing } from "@/types/listing";
 
 const SAMPLE_LISTING: Listing = {
   id: "sample",
+  owner: "faye",
   propertyAddress: "2709/288 Spencer Street, Melbourne VIC 3000",
   apartmentNumber: "2709",
   vendorName: "Jane Smith",
