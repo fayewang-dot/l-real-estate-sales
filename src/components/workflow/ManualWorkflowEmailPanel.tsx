@@ -59,6 +59,7 @@ export function ManualWorkflowEmailPanel({
   const [sendResult, setSendResult] = useState<{
     ok?: boolean;
     error?: string;
+    hint?: string;
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
@@ -138,6 +139,16 @@ export function ManualWorkflowEmailPanel({
 
   const sendViaGmail = async () => {
     if (!reviewed || !hasValidRecipients || sending) return;
+
+    if (!draft.subject.trim() || !draft.bodyPlain.trim()) {
+      setSendResult({
+        error:
+          "Subject or body is empty. Open Edit template or reset at /templates?tab=" +
+          kind,
+      });
+      return;
+    }
+
     setSending(true);
     setSendResult(null);
 
@@ -154,7 +165,10 @@ export function ManualWorkflowEmailPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        setSendResult({ error: data.error ?? "Send failed" });
+        setSendResult({
+          error: data.error ?? "Send failed",
+          hint: data.hint,
+        });
         return;
       }
 
@@ -203,7 +217,7 @@ export function ManualWorkflowEmailPanel({
     hasValidRecipients &&
     (gmail?.canSend ?? gmail?.connected) &&
     !sending &&
-    !stepDone;
+    Boolean(draft.subject.trim() && draft.bodyPlain.trim());
 
   const gmailOk = gmail?.canSend ?? gmail?.connected;
 
@@ -367,7 +381,14 @@ export function ManualWorkflowEmailPanel({
               </p>
             )}
             {sendResult?.error && (
-              <p className="text-xs text-red-700">{sendResult.error}</p>
+              <p className="text-xs text-red-700">
+                {sendResult.error}
+                {sendResult.hint ? (
+                  <span className="mt-1 block whitespace-pre-wrap text-red-600">
+                    {sendResult.hint}
+                  </span>
+                ) : null}
+              </p>
             )}
             {saved && !sendResult?.ok && (
               <p className="text-xs text-green-700">Draft saved.</p>

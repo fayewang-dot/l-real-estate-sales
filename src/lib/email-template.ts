@@ -202,7 +202,7 @@ Property: {{propertyAddress}}
 
 Here are the guidelines for making an offer:
 
-Please fill out the details below and confirm with me via email. Once you complete the form below, I will prepare the offer contract for you:)
+Please fill out the details below and confirm with me via email. Once you complete the form below, I will prepare the offer contract for you:
 
 1. Name (Please list the full names of everyone who will be on the contract):
 

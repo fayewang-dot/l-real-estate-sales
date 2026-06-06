@@ -46,7 +46,7 @@ export const MANUAL_EMAIL_BY_STAGE: Partial<
     stepNumber: 6,
     templatesHint: "Offer instruction template",
     auditAction: "Offer instruction email sent via Gmail",
-    recipientPrefill: "none",
+    recipientPrefill: "buyers",
     fields: {
       sentTo: "offerInstructionSentTo",
       sentAt: "offerInstructionSentAt",

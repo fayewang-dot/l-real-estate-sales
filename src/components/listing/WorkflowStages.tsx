@@ -152,8 +152,8 @@ export function WorkflowStages({
       <h2 className="mb-1 text-sm font-semibold text-slate-900">Workflow</h2>
       <p className="mb-4 text-xs text-slate-500">
         Steps 3 & 6–8, 10–12 & 14: preview and send via Gmail. Step 6 & 14:
-        enter recipients yourself. Buyer/vendor emails prefilled when available.
-        Step 10 Welcome Pack: attach PDF manually in Gmail after send.
+        edit recipients if needed (Step 6 prefills buyer email when set). Step 10
+        Welcome Pack: attach PDF manually in Gmail after send.
       </p>
 
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">

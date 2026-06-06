@@ -23,7 +23,7 @@ export type WorkflowEmailKind =
 
 const TEMPLATE_KEYS: Record<WorkflowEmailKind, string> = {
   "ad-fee": "sales-os-email-template-v2",
-  "offer-instruction": "sales-os-email-template-offer-instruction",
+  "offer-instruction": "sales-os-email-template-offer-instruction-v2",
   "offer-signed-deposit": "sales-os-email-template-offer-signed-deposit",
   "deposit-payment": "sales-os-email-template-deposit-payment",
   "sold-update": "sales-os-email-template-sold-update",
@@ -87,12 +87,27 @@ function migrateAdFeeTemplate(t: EmailTemplate): EmailTemplate {
 }
 
 function migrateOfferInstructionTemplate(t: EmailTemplate): EmailTemplate {
-  if (/Dear\s+\{\{vendor name\}\}/i.test(t.bodyEn)) {
+  const body = t.bodyEn?.trim() ?? "";
+  const subject = t.subjectEn?.trim() ?? "";
+
+  if (!body || !subject) {
     return {
       ...DEFAULT_OFFER_INSTRUCTION_TEMPLATE,
       name: t.name || DEFAULT_OFFER_INSTRUCTION_TEMPLATE.name,
     };
   }
+
+  const usesBuyer =
+    /\{\{buyerName\}\}/i.test(body) || /\{\{buyer name\}\}/i.test(body);
+  const usesVendorGreeting = /Dear\s+\{\{vendor name\}\}/i.test(body);
+
+  if (usesVendorGreeting || !usesBuyer) {
+    return {
+      ...DEFAULT_OFFER_INSTRUCTION_TEMPLATE,
+      name: t.name || DEFAULT_OFFER_INSTRUCTION_TEMPLATE.name,
+    };
+  }
+
   return t;
 }
 
