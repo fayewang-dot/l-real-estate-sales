@@ -10,17 +10,17 @@ export function BrandLogo({
   size?: "header" | "login";
   linked?: boolean;
 }) {
-  const height = size === "login" ? 48 : 36;
-  const width = size === "login" ? 240 : 180;
+  const height = size === "login" ? 56 : 44;
+  const width = size === "login" ? 320 : 280;
 
   const logo = (
     <Image
-      src="/logo/lre-logo.svg"
+      src="/logo/lre-logo.png"
       alt="L Real Estate"
       width={width}
       height={height}
       priority
-      className="h-auto w-auto"
+      className="h-auto w-auto object-contain"
       style={{ height, width: "auto", maxWidth: width }}
     />
   );

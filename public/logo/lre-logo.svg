@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" role="img" aria-label="L Real Estate">
-  <!-- House mark -->
-  <path fill="#D71920" d="M6 26 22 10l16 16v4H6z"/>
-  <path fill="#243B6B" d="M6 30h9v34H6zm0 28h28v6H6z"/>
-  <path fill="#243B6B" d="M6 30h28c1.1 0 2 .9 2 2v5c0 1.1-.9 2-2 2H6z"/>
-  <!-- Wordmark -->
-  <text x="58" y="46" fill="#243B6B" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="30" font-weight="600">L Real Estate</text>
-</svg>

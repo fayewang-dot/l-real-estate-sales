@@ -5,9 +5,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "L Real Estate Listings",
   description: "Internal property sales workflow — L Real Estate",
-  icons: {
-    icon: "/logo/lre-logo.svg",
-  },
 };
 
 export default function RootLayout({
