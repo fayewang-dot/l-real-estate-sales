@@ -20,6 +20,14 @@ export const WORKFLOW_STAGES = [
 
 export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
 
+export type ListingLifecycleStatus =
+  | "pre_market"
+  | "on_market"
+  | "conditional_sold"
+  | "unconditional_sold"
+  | "settled"
+  | "archived";
+
 export interface AuditEntry {
   id: string;
   timestamp: string;
@@ -70,6 +78,12 @@ export interface Listing {
   accountantDepositEmailSentTo: string;
   accountantDepositEmailSentAt: string;
   accountantDepositEmailNotes: string;
+  /** High-level sale lifecycle for dashboard filtering */
+  lifecycleStatus: ListingLifecycleStatus;
+  /** When true, lifecycleStatus is not auto-updated from workflow */
+  lifecycleStatusManual: boolean;
+  /** ISO timestamp when archived; empty if active */
+  archivedAt: string;
   completedStages: WorkflowStage[];
   auditTrail: AuditEntry[];
   createdAt: string;

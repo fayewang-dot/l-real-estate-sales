@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { WorkflowStages } from "@/components/listing/WorkflowStages";
 import { AuditTrail } from "@/components/listing/AuditTrail";
+import { LifecycleBadge } from "@/components/listing/LifecycleBadge";
+import { ListingLifecycleBar } from "@/components/listing/ListingLifecycleBar";
+import { WorkflowStages } from "@/components/listing/WorkflowStages";
 import {
   ListingForm,
   formDataToListingFields,
@@ -65,7 +67,9 @@ export default function ListingDetailPage() {
         description={`Workflow ${progress}% complete`}
         backHref="/"
         action={
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+            <LifecycleBadge status={listing.lifecycleStatus} />
+            <div className="flex flex-col gap-2 sm:flex-row">
             <Link
               href={`/listings/${listing.id}/authority`}
               className="btn-secondary text-center"
@@ -75,9 +79,14 @@ export default function ListingDetailPage() {
             <button type="button" className="btn-primary" onClick={handleSave}>
               {saved ? "Saved" : "Save details"}
             </button>
+            </div>
           </div>
         }
       />
+
+      <div className="mb-6">
+        <ListingLifecycleBar listing={listing} onUpdate={save} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">

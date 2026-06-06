@@ -1,5 +1,6 @@
 import type { Listing, PaymentSettings } from "@/types/listing";
 import type { ListingRepository, SettingsRepository } from "./types";
+import { deriveLifecycleStatus, syncListingLifecycle } from "@/lib/lifecycle";
 
 const LISTINGS_KEY = "sales-os-listings";
 const PAYMENT_SETTINGS_KEY = "sales-os-payment-settings";
@@ -15,7 +16,7 @@ type LegacyListingFields = {
 
 function normalizeListing(listing: Listing): Listing {
   const legacy = listing as Listing & LegacyListingFields;
-  return {
+  const base: Listing = {
     ...listing,
     apartmentNumber: listing.apartmentNumber ?? "",
     purchasePrice: listing.purchasePrice ?? "",
@@ -46,7 +47,11 @@ function normalizeListing(listing: Listing): Listing {
     accountantDepositEmailSentTo: listing.accountantDepositEmailSentTo ?? "",
     accountantDepositEmailSentAt: listing.accountantDepositEmailSentAt ?? "",
     accountantDepositEmailNotes: listing.accountantDepositEmailNotes ?? "",
+    lifecycleStatus: listing.lifecycleStatus ?? deriveLifecycleStatus(listing),
+    lifecycleStatusManual: listing.lifecycleStatusManual ?? false,
+    archivedAt: listing.archivedAt ?? "",
   };
+  return syncListingLifecycle(base);
 }
 
 function readListings(): Listing[] {

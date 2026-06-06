@@ -57,6 +57,9 @@ export function createEmptyListing(partial?: Partial<Listing>): Listing {
     accountantDepositEmailSentTo: "",
     accountantDepositEmailSentAt: "",
     accountantDepositEmailNotes: "",
+    lifecycleStatus: "pre_market",
+    lifecycleStatusManual: false,
+    archivedAt: "",
     completedStages: [],
     auditTrail: [
       createAuditEntry("Listing created", "New property listing started"),

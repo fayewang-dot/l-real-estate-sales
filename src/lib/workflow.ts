@@ -1,6 +1,7 @@
 import type { AuditEntry, Listing, WorkflowStage } from "@/types/listing";
 import { WORKFLOW_STAGES } from "@/types/listing";
 import { createAuditEntry } from "./listing-factory";
+import { syncListingLifecycle } from "./lifecycle";
 
 export function getStageIndex(stage: WorkflowStage): number {
   return WORKFLOW_STAGES.indexOf(stage);
@@ -49,12 +50,12 @@ export function confirmStage(
   );
 
   return {
-    listing: {
+    listing: syncListingLifecycle({
       ...listing,
       completedStages,
       auditTrail: [...listing.auditTrail, ...auditEntries],
       updatedAt: now,
-    },
+    }),
     auditEntries,
   };
 }
@@ -68,7 +69,7 @@ export function undoStage(
     return listing;
   }
 
-  return {
+  return syncListingLifecycle({
     ...listing,
     completedStages: listing.completedStages.filter((s) => s !== stage),
     auditTrail: [
@@ -76,7 +77,7 @@ export function undoStage(
       createAuditEntry("Stage undone", `Removed completion: ${stage}`, stage),
     ],
     updatedAt: now,
-  };
+  });
 }
 
 export function workflowProgress(listing: Listing): number {
