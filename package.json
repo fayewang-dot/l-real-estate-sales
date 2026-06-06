@@ -1,0 +1,35 @@
+{
+  "name": "sales-os",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "dev:clean": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\" && next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test:extract": "npx tsx scripts/test-pdf-extract.mjs",
+    "test:offer-extract": "npx tsx scripts/test-offer-extract.mjs",
+    "test:gmail": "node scripts/test-gmail-smtp.mjs"
+  },
+  "dependencies": {
+    "googleapis": "^144.0.0",
+    "nodemailer": "^6.9.16",
+    "next": "^15.1.0",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/nodemailer": "^6.4.17",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.16.0",
+    "eslint-config-next": "^15.1.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "typescript": "^5.7.2"
+  }
+}

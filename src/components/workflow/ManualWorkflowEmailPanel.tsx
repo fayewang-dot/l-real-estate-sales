@@ -1,0 +1,395 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Listing } from "@/types/listing";
+import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
+import { createAuditEntry } from "@/lib/listing-factory";
+import { listingRepo } from "@/lib/storage";
+import {
+  isValidEmail,
+  loadEmailTemplate,
+} from "@/lib/storage/email-template-storage";
+import { confirmStage } from "@/lib/workflow";
+import { EmailPreviewModal } from "@/components/email/EmailPreviewModal";
+import type { ManualEmailStageConfig } from "./manual-email-config";
+import { prefillSentTo } from "./manual-email-config";
+
+interface GmailStatus {
+  configured: boolean;
+  connected: boolean;
+  canSend?: boolean;
+  email: string | null;
+}
+
+export function ManualWorkflowEmailPanel({
+  listing,
+  config,
+  onListingUpdate,
+}: {
+  listing: Listing;
+  config: ManualEmailStageConfig;
+  onListingUpdate: (listing: Listing) => void;
+}) {
+  const {
+    fields,
+    workflowStage,
+    kind,
+    collapseLabel,
+    stepNumber,
+    templatesHint,
+    auditAction,
+    recipientPrefill,
+    attachmentHint,
+  } = config;
+
+  const [expanded, setExpanded] = useState(false);
+  const [sentTo, setSentTo] = useState(() => prefillSentTo(listing, config));
+  const [sentAt, setSentAt] = useState(
+    () =>
+      String(listing[fields.sentAt] ?? "") ||
+      new Date().toISOString().slice(0, 10)
+  );
+  const [notes, setNotes] = useState(() => String(listing[fields.notes] ?? ""));
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
+  const [gmail, setGmail] = useState<GmailStatus | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState<{
+    ok?: boolean;
+    error?: string;
+  } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
+  const [copyHint, setCopyHint] = useState<string | null>(null);
+  const [template, setTemplate] = useState(() => loadEmailTemplate(kind));
+
+  const stepDone = listing.completedStages.includes(workflowStage);
+
+  const placeholders = useMemo(
+    () => placeholdersFromListing(listing),
+    [listing]
+  );
+
+  const draft = useMemo(
+    () => buildEmailDraft(template, placeholders),
+    [template, placeholders]
+  );
+
+  const recipients = useMemo(
+    () =>
+      sentTo
+        .split(/[,;\n]+/)
+        .map((e) => e.trim())
+        .filter(Boolean),
+    [sentTo]
+  );
+
+  const invalidEmails = recipients.filter((e) => !isValidEmail(e));
+  const hasValidRecipients =
+    recipients.length > 0 && invalidEmails.length === 0;
+
+  useEffect(() => {
+    setSentTo(prefillSentTo(listing, config));
+    setSentAt(
+      String(listing[fields.sentAt] ?? "") ||
+        new Date().toISOString().slice(0, 10)
+    );
+    setNotes(String(listing[fields.notes] ?? ""));
+  }, [listing, config, fields.sentAt, fields.notes, fields.sentTo]);
+
+  useEffect(() => {
+    if (expanded) setTemplate(loadEmailTemplate(kind));
+  }, [expanded, listing.updatedAt, kind]);
+
+  const loadGmailStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/gmail/status");
+      setGmail(await res.json());
+    } catch {
+      setGmail({ configured: false, connected: false, email: null });
+    }
+  }, []);
+
+  useEffect(() => {
+    loadGmailStatus();
+  }, [loadGmailStatus]);
+
+  const patchFields = (
+    base: Listing,
+    overrides?: { sentTo?: string; sentAt?: string; notes?: string }
+  ): Listing => ({
+    ...base,
+    [fields.sentTo]: overrides?.sentTo ?? sentTo.trim(),
+    [fields.sentAt]: overrides?.sentAt ?? sentAt,
+    [fields.notes]: overrides?.notes ?? notes.trim(),
+  });
+
+  const copyText = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyHint(`${label} copied`);
+      setTimeout(() => setCopyHint(null), 2000);
+    } catch {
+      setCopyHint("Copy failed — select text manually");
+    }
+  };
+
+  const sendViaGmail = async () => {
+    if (!reviewed || !hasValidRecipients || sending) return;
+    setSending(true);
+    setSendResult(null);
+
+    try {
+      const res = await fetch("/api/gmail/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: recipients,
+          subject: draft.subject,
+          body: draft.bodyPlain,
+          reviewed: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSendResult({ error: data.error ?? "Send failed" });
+        return;
+      }
+
+      setSendResult({ ok: true });
+      setPreviewOpen(false);
+
+      const { listing: withStage } = confirmStage(listing, workflowStage);
+      const updated: Listing = {
+        ...patchFields(withStage),
+        auditTrail: [
+          ...withStage.auditTrail,
+          createAuditEntry(
+            auditAction,
+            `${templatesHint} · To ${recipients.join(", ")} · Subject: ${draft.subject}`,
+            workflowStage
+          ),
+        ],
+        updatedAt: new Date().toISOString(),
+      };
+      await listingRepo.save(updated);
+      onListingUpdate(updated);
+    } catch (err) {
+      setSendResult({
+        error: err instanceof Error ? err.message : "Send failed",
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const saveDraft = async () => {
+    if (saving) return;
+    setSaving(true);
+    const updated: Listing = {
+      ...patchFields(listing),
+      updatedAt: new Date().toISOString(),
+    };
+    await listingRepo.save(updated);
+    onListingUpdate(updated);
+    setSaved(true);
+    setSaving(false);
+  };
+
+  const canSendEmail =
+    reviewed &&
+    hasValidRecipients &&
+    (gmail?.canSend ?? gmail?.connected) &&
+    !sending &&
+    !stepDone;
+
+  const gmailOk = gmail?.canSend ?? gmail?.connected;
+
+  const sendToLabel =
+    recipientPrefill === "none"
+      ? "Send to (you fill in)"
+      : recipientPrefill === "vendor"
+        ? "Send to (vendor email — edit if needed)"
+        : "Send to (buyer email — edit if needed)";
+
+  return (
+    <>
+      <div className="ml-9 mt-2 rounded-lg border border-brand-200 bg-brand-50/40">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <span className="font-medium text-slate-800">
+            {collapseLabel}
+            <span className="ml-2 font-normal text-slate-500">
+              {stepDone ? "· Sent" : "· Not sent"}
+            </span>
+          </span>
+          <span className="text-xs text-slate-500">
+            {expanded ? "Hide ▲" : "Expand ▼"}
+          </span>
+        </button>
+        {expanded && (
+          <div className="space-y-3 border-t border-brand-200 px-3 pb-3 pt-2">
+            {gmail && !gmailOk && (
+              <p className="text-xs text-red-600">
+                <Link href="/settings/gmail" className="underline">
+                  Connect Gmail
+                </Link>{" "}
+                to send
+              </p>
+            )}
+
+            {attachmentHint && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {attachmentHint}
+              </p>
+            )}
+
+            <div>
+              <label className="label">{sendToLabel}</label>
+              <input
+                className="input text-sm"
+                placeholder="email1@example.com, email2@example.com"
+                value={sentTo}
+                onChange={(e) => setSentTo(e.target.value)}
+              />
+              {invalidEmails.length > 0 && (
+                <p className="mt-1 text-xs text-red-600">
+                  Invalid: {invalidEmails.join(", ")}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="label">Subject (from template)</label>
+              <p className="rounded-lg border border-surface-border bg-white px-3 py-2 text-sm text-slate-800">
+                {draft.subject}
+              </p>
+            </div>
+
+            <div>
+              <label className="label">Email body (from template)</label>
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-surface-border bg-white p-3 text-xs text-slate-800">
+                {draft.bodyPlain}
+              </pre>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5 px-3"
+                disabled={!reviewed}
+                onClick={() => {
+                  setPreviewMode("view");
+                  setPreviewOpen(true);
+                }}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                className="btn-primary text-xs py-1.5 px-3"
+                disabled={!canSendEmail}
+                onClick={() => {
+                  setPreviewMode("send");
+                  setPreviewOpen(true);
+                }}
+              >
+                Send via Gmail
+              </button>
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5 px-3"
+                onClick={() => copyText("Email body", draft.bodyPlain)}
+              >
+                Copy body
+              </button>
+              <Link
+                href={`/templates?tab=${kind}`}
+                className="btn-ghost text-xs py-1.5 px-3"
+              >
+                Edit template
+              </Link>
+            </div>
+
+            {copyHint && (
+              <p className="text-xs text-green-700">{copyHint}</p>
+            )}
+
+            <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                checked={reviewed}
+                onChange={(e) => setReviewed(e.target.checked)}
+              />
+              <span>I have reviewed this email before sending</span>
+            </label>
+
+            <div>
+              <label className="label">Sent date (record)</label>
+              <input
+                type="date"
+                className="input text-sm"
+                value={sentAt}
+                onChange={(e) => setSentAt(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="label">Notes (optional)</label>
+              <textarea
+                className="input min-h-[60px] text-sm"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5 px-3"
+                disabled={saving}
+                onClick={saveDraft}
+              >
+                Save draft
+              </button>
+            </div>
+
+            {sendResult?.ok && (
+              <p className="text-xs text-green-700">
+                Sent · Step {stepNumber} marked complete. Check Gmail Sent
+                folder.
+              </p>
+            )}
+            {sendResult?.error && (
+              <p className="text-xs text-red-700">{sendResult.error}</p>
+            )}
+            {saved && !sendResult?.ok && (
+              <p className="text-xs text-green-700">Draft saved.</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <EmailPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}
+        subject={draft.subject}
+        recipients={
+          recipients.length > 0
+            ? recipients
+            : ["(enter recipient emails above)"]
+        }
+        body={draft.bodyPlain}
+        sending={sending}
+        confirmLabel="Confirm & send via Gmail"
+      />
+    </>
+  );
+}

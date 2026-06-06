@@ -1,0 +1,83 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isGmailConfigured } from "@/lib/gmail/config";
+import { sendWorkflowEmail } from "@/lib/gmail/send-mail";
+
+function normalizeRecipients(
+  to: string | string[] | undefined
+): string[] {
+  if (!to) return [];
+  const list = Array.isArray(to) ? to : to.split(/[\n,;]+/);
+  return [...new Set(list.map((e) => e.trim()).filter(Boolean))];
+}
+
+export async function POST(request: NextRequest) {
+  if (!isGmailConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Gmail not set up. Open Settings → Gmail and enter your Gmail + app password.",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: {
+    to?: string | string[];
+    subject?: string;
+    body?: string;
+    reviewed?: boolean;
+  };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (!body.reviewed) {
+    return NextResponse.json(
+      { error: "Confirm review checkbox before sending" },
+      { status: 400 }
+    );
+  }
+
+  const recipients = normalizeRecipients(body.to);
+  const subject = body.subject?.trim();
+  const text = body.body?.trim();
+
+  if (recipients.length === 0 || !subject || !text) {
+    return NextResponse.json(
+      { error: "Missing recipients, subject, or body" },
+      { status: 400 }
+    );
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const invalid = recipients.filter((e) => !emailRegex.test(e));
+  if (invalid.length > 0) {
+    return NextResponse.json(
+      { error: `Invalid email: ${invalid.join(", ")}` },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await sendWorkflowEmail({
+      to: recipients,
+      subject,
+      body: text,
+    });
+    return NextResponse.json({
+      ok: true,
+      messageId: result.messageId,
+      mode: result.mode,
+      sentTo: recipients,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Send failed";
+    const hint =
+      /535|BadCredentials|Username and Password not accepted/i.test(message)
+        ? "Check Settings → Gmail: use a 16-character App Password (not your login password). Enable 2FA at Google Account, then create one at myaccount.google.com/apppasswords."
+        : undefined;
+    return NextResponse.json({ error: message, hint }, { status: 500 });
+  }
+}
