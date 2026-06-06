@@ -3,7 +3,10 @@ import path from "path";
 import type { Listing } from "@/types/listing";
 import { normalizeListing } from "./normalize-listing";
 
-const DATA_DIR = process.env.LISTINGS_DATA_DIR ?? path.join(process.cwd(), "data");
+const DATA_DIR =
+  process.env.LISTINGS_DATA_DIR ??
+  process.env.DATA_DIR ??
+  path.join(process.cwd(), "data");
 const LISTINGS_FILE = path.join(DATA_DIR, "listings.json");
 
 async function ensureDataDir(): Promise<void> {
