@@ -82,6 +82,10 @@ export interface Listing {
   accountantDepositEmailSentTo: string;
   accountantDepositEmailSentAt: string;
   accountantDepositEmailNotes: string;
+  /** Step 8 — email to accountant requesting deposit receipt */
+  accountantDepositReceiptEmailSentTo: string;
+  accountantDepositReceiptEmailSentAt: string;
+  accountantDepositReceiptEmailNotes: string;
   /** High-level sale lifecycle for dashboard filtering */
   lifecycleStatus: ListingLifecycleStatus;
   /** When true, lifecycleStatus is not auto-updated from workflow */

@@ -1,5 +1,11 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { getGoogleOAuthConfig } from "./config";
+import {
+  clearVolumeOAuth,
+  readVolumeOAuth,
+  writeVolumeOAuth,
+} from "./oauth-storage";
 
 export const GMAIL_COOKIE = "sales_os_gmail";
 export const OAUTH_STATE_COOKIE = "sales_os_oauth_state";
@@ -44,11 +50,28 @@ function unseal(token: string): GmailTokens | null {
 export async function getGmailTokens(): Promise<GmailTokens | null> {
   const jar = await cookies();
   const raw = jar.get(GMAIL_COOKIE)?.value;
-  if (!raw) return null;
-  return unseal(raw);
+  if (raw) {
+    const fromCookie = unseal(raw);
+    if (fromCookie) return fromCookie;
+  }
+
+  const fromVolume = readVolumeOAuth();
+  if (fromVolume) return fromVolume;
+
+  const refresh = process.env.GMAIL_REFRESH_TOKEN?.trim();
+  if (refresh && getGoogleOAuthConfig()) {
+    return {
+      access_token: "",
+      refresh_token: refresh,
+      email: process.env.GMAIL_USER?.trim() || undefined,
+    };
+  }
+
+  return null;
 }
 
 export async function setGmailTokens(tokens: GmailTokens): Promise<void> {
+  writeVolumeOAuth(tokens);
   const jar = await cookies();
   jar.set(GMAIL_COOKIE, seal(tokens), {
     httpOnly: true,
@@ -60,6 +83,7 @@ export async function setGmailTokens(tokens: GmailTokens): Promise<void> {
 }
 
 export async function clearGmailTokens(): Promise<void> {
+  clearVolumeOAuth();
   const jar = await cookies();
   jar.delete(GMAIL_COOKIE);
 }

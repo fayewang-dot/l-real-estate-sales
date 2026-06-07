@@ -1,4 +1,5 @@
 import { readEnvLocal } from "./env-file";
+import { readVolumeSmtp } from "./smtp-storage";
 
 export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",
@@ -35,15 +36,23 @@ export interface SmtpConfig {
 }
 
 export function getSmtpConfig(): SmtpConfig | null {
+  // 1) Railway / server env (survives redeploy when set as Variables)
+  const envUser = process.env.GMAIL_USER?.trim();
+  const envPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "").trim();
+  if (envUser && envPass) {
+    return { user: envUser, appPassword: envPass };
+  }
+
+  // 2) Volume at DATA_DIR (survives redeploy; written from Settings → Gmail)
+  const volume = readVolumeSmtp();
+  if (volume) return volume;
+
+  // 3) Local .env.local (dev)
   const vars = readEnvLocal();
-  const user = vars.GMAIL_USER ?? process.env.GMAIL_USER;
-  const appPassword =
-    vars.GMAIL_APP_PASSWORD ?? process.env.GMAIL_APP_PASSWORD;
-  if (!user?.trim() || !appPassword?.trim()) return null;
-  return {
-    user: user.trim(),
-    appPassword: appPassword.replace(/\s/g, "").trim(),
-  };
+  const user = vars.GMAIL_USER?.trim();
+  const appPassword = vars.GMAIL_APP_PASSWORD?.replace(/\s/g, "").trim();
+  if (!user || !appPassword) return null;
+  return { user, appPassword };
 }
 
 export function isSmtpConfigured(): boolean {
@@ -51,7 +60,9 @@ export function isSmtpConfigured(): boolean {
 }
 
 export function isGmailConfigured(): boolean {
-  return getGoogleOAuthConfig() !== null || isSmtpConfigured();
+  if (getGoogleOAuthConfig()) return true;
+  if (isSmtpConfigured()) return true;
+  return false;
 }
 
 /** Sync hint only; send path checks OAuth cookies first in send-mail.ts */

@@ -5,8 +5,9 @@ export function getPortalCredentials(): {
   const email =
     process.env.PORTAL_LOGIN_EMAIL?.trim() ??
     "faye.wang@lrealestate.com.au";
-  const password =
-    process.env.PORTAL_LOGIN_PASSWORD ?? process.env.PORTAL_PASSWORD;
+  const password = (
+    process.env.PORTAL_LOGIN_PASSWORD ?? process.env.PORTAL_PASSWORD
+  )?.trim();
   if (!password) return null;
   return { email, password };
 }

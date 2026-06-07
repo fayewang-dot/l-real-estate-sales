@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   }
 
   const email = normalizeLoginEmail(body.email ?? "");
-  const password = body.password ?? "";
+  const password = body.password?.trim() ?? "";
 
   if (
     email !== normalizeLoginEmail(creds.email) ||

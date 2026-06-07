@@ -10,7 +10,6 @@ import {
   isValidEmail,
   loadEmailTemplate,
 } from "@/lib/storage/email-template-storage";
-import { confirmStage } from "@/lib/workflow";
 import { EmailPreviewModal } from "@/components/email/EmailPreviewModal";
 import type { ManualEmailStageConfig } from "./manual-email-config";
 import { prefillSentTo } from "./manual-email-config";
@@ -66,7 +65,7 @@ export function ManualWorkflowEmailPanel({
   const [copyHint, setCopyHint] = useState<string | null>(null);
   const [template, setTemplate] = useState(() => loadEmailTemplate(kind));
 
-  const stepDone = listing.completedStages.includes(workflowStage);
+  const emailSent = Boolean(String(listing[fields.sentAt] ?? "").trim());
 
   const placeholders = useMemo(
     () => placeholdersFromListing(listing),
@@ -175,11 +174,13 @@ export function ManualWorkflowEmailPanel({
       setSendResult({ ok: true });
       setPreviewOpen(false);
 
-      const { listing: withStage } = confirmStage(listing, workflowStage);
       const updated: Listing = {
-        ...patchFields(withStage),
+        ...patchFields(listing, {
+          sentTo: recipients.join(", "),
+          sentAt: new Date().toISOString().slice(0, 10),
+        }),
         auditTrail: [
-          ...withStage.auditTrail,
+          ...listing.auditTrail,
           createAuditEntry(
             auditAction,
             `${templatesHint} · To ${recipients.join(", ")} · Subject: ${draft.subject}`,
@@ -239,7 +240,7 @@ export function ManualWorkflowEmailPanel({
           <span className="font-medium text-slate-800">
             {collapseLabel}
             <span className="ml-2 font-normal text-slate-500">
-              {stepDone ? "· Sent" : "· Not sent"}
+              {emailSent ? "· Sent" : "· Not sent"}
             </span>
           </span>
           <span className="text-xs text-slate-500">
@@ -376,8 +377,8 @@ export function ManualWorkflowEmailPanel({
 
             {sendResult?.ok && (
               <p className="text-xs text-green-700">
-                Sent · Step {stepNumber} marked complete. Check Gmail Sent
-                folder.
+                Sent via Gmail. Use Confirm above when this workflow step is
+                complete.
               </p>
             )}
             {sendResult?.error && (

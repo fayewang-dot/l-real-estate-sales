@@ -141,6 +141,27 @@ export const MANUAL_EMAIL_BY_STAGE: Partial<
   },
 };
 
+export const MANUAL_EMAIL_EXTRAS_BY_STAGE: Partial<
+  Record<WorkflowStage, ManualEmailStageConfig[]>
+> = {
+  [DEPOSIT_PAYMENT_STAGE]: [
+    {
+      kind: "accountant-deposit-receipt",
+      workflowStage: DEPOSIT_PAYMENT_STAGE,
+      collapseLabel: "Accountant deposit receipt 邮件",
+      stepNumber: 8,
+      templatesHint: "Accountant deposit receipt template",
+      auditAction: "Accountant deposit receipt email sent via Gmail",
+      recipientPrefill: "none",
+      fields: {
+        sentTo: "accountantDepositReceiptEmailSentTo",
+        sentAt: "accountantDepositReceiptEmailSentAt",
+        notes: "accountantDepositReceiptEmailNotes",
+      },
+    },
+  ],
+};
+
 function prefillSentTo(
   listing: Listing,
   config: ManualEmailStageConfig
@@ -150,6 +171,14 @@ function prefillSentTo(
   if (config.recipientPrefill === "buyers") return buyerRecipients(listing);
   if (config.recipientPrefill === "vendor") return vendorRecipients(listing);
   return "";
+}
+
+export function manualEmailConfigsForStage(
+  stage: WorkflowStage
+): ManualEmailStageConfig[] {
+  const primary = MANUAL_EMAIL_BY_STAGE[stage];
+  const extras = MANUAL_EMAIL_EXTRAS_BY_STAGE[stage] ?? [];
+  return [...(primary ? [primary] : []), ...extras];
 }
 
 export function manualEmailConfigForStage(

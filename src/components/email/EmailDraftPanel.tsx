@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Listing, WorkflowStage } from "@/types/listing";
+import type { Listing } from "@/types/listing";
 import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
 import { createAuditEntry } from "@/lib/listing-factory";
 import { listingRepo } from "@/lib/storage";
@@ -12,7 +12,6 @@ import {
   loadEmailTemplate,
   parseRecipientList,
 } from "@/lib/storage/email-template-storage";
-import { confirmStage } from "@/lib/workflow";
 import { EmailPreviewModal } from "./EmailPreviewModal";
 import {
   AD_FEE_EMAIL_STAGE,
@@ -29,10 +28,6 @@ interface GmailStatus {
   email: string | null;
 }
 
-const STAGE_BY_KIND: Record<"ad-fee", WorkflowStage> = {
-  "ad-fee": AD_FEE_EMAIL_STAGE,
-};
-
 export function EmailDraftPanel({
   listing,
   onListingUpdate,
@@ -45,7 +40,6 @@ export function EmailDraftPanel({
   emailKind?: "ad-fee";
 }) {
   const ui = EMAIL_PANEL_UI[emailKind];
-  const workflowStage = STAGE_BY_KIND[emailKind];
 
   const [expanded, setExpanded] = useState(false);
   const [reviewed, setReviewed] = useState(false);
@@ -60,7 +54,11 @@ export function EmailDraftPanel({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
 
-  const stepDone = listing.completedStages.includes(workflowStage);
+  const emailSent = listing.auditTrail.some(
+    (entry) =>
+      entry.action === "Email sent via Gmail" &&
+      entry.details?.includes(ui.templatesHint)
+  );
 
   useEffect(() => {
     setTemplate(loadEmailTemplate(emailKind));
@@ -123,11 +121,10 @@ export function EmailDraftPanel({
       setSendResult({ ok: true });
       setPreviewOpen(false);
 
-      const { listing: withStage } = confirmStage(listing, workflowStage);
       const updated: Listing = {
-        ...withStage,
+        ...listing,
         auditTrail: [
-          ...withStage.auditTrail,
+          ...listing.auditTrail,
           createAuditEntry(
             "Email sent via Gmail",
             `${ui.templatesHint} · To ${recipients.join(", ")} · Subject: ${draft.subject}`
@@ -227,7 +224,7 @@ export function EmailDraftPanel({
 
       {sendResult?.ok && (
         <p className="text-xs text-green-700">
-          Sent · Step {ui.stepNumber} marked complete. Check Gmail Sent folder.
+          Sent via Gmail. Use Confirm above when this workflow step is complete.
         </p>
       )}
       {sendResult?.error && (
@@ -248,7 +245,7 @@ export function EmailDraftPanel({
             <span className="font-medium text-slate-800">
               {ui.collapseLabel}
               <span className="ml-2 font-normal text-slate-500">
-                {stepDone ? "· Sent" : "· Not sent"}
+                {emailSent ? "· Sent" : "· Not sent"}
               </span>
             </span>
             <span className="text-xs text-slate-500">

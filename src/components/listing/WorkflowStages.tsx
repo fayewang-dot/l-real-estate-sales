@@ -7,7 +7,7 @@ import { confirmStage, undoStage } from "@/lib/workflow";
 import { EmailDraftPanel } from "@/components/email/EmailDraftPanel";
 import { STAGE_EMAIL_KIND } from "@/components/email/email-panel-config";
 import { ManualWorkflowEmailPanel } from "@/components/workflow/ManualWorkflowEmailPanel";
-import { manualEmailConfigForStage } from "@/components/workflow/manual-email-config";
+import { manualEmailConfigsForStage } from "@/components/workflow/manual-email-config";
 
 const CAMPAIGN_STAGE_COUNT = 5;
 
@@ -17,14 +17,12 @@ function StageRow({
   done,
   onConfirm,
   onUndo,
-  hideConfirm,
 }: {
   stage: WorkflowStage;
   index: number;
   done: boolean;
   onConfirm: () => void;
   onUndo: () => void;
-  hideConfirm?: boolean;
 }) {
   return (
     <li
@@ -48,29 +46,8 @@ function StageRow({
           {stage}
         </span>
       </div>
-      {!hideConfirm && (
-        <div className="flex shrink-0 gap-2 pl-9 sm:pl-0">
-          {done ? (
-            <button
-              type="button"
-              className="btn-danger text-xs py-1.5 px-3"
-              onClick={onUndo}
-            >
-              Undo
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-secondary text-xs py-1.5 px-3"
-              onClick={onConfirm}
-            >
-              Confirm
-            </button>
-          )}
-        </div>
-      )}
-      {hideConfirm && done && (
-        <div className="flex shrink-0 gap-2 pl-9 sm:pl-0">
+      <div className="flex shrink-0 gap-2 pl-9 sm:pl-0">
+        {done ? (
           <button
             type="button"
             className="btn-danger text-xs py-1.5 px-3"
@@ -78,8 +55,16 @@ function StageRow({
           >
             Undo
           </button>
-        </div>
-      )}
+        ) : (
+          <button
+            type="button"
+            className="btn-secondary text-xs py-1.5 px-3"
+            onClick={onConfirm}
+          >
+            Confirm
+          </button>
+        )}
+      </div>
     </li>
   );
 }
@@ -112,9 +97,7 @@ export function WorkflowStages({
         const index = indexOffset + i;
         const done = listing.completedStages.includes(stage);
         const emailKind = STAGE_EMAIL_KIND[stage];
-        const hasEmailPanel = Boolean(emailKind);
-        const manualConfig = manualEmailConfigForStage(stage);
-        const hideConfirm = hasEmailPanel || Boolean(manualConfig);
+        const manualConfigs = manualEmailConfigsForStage(stage);
 
         return (
           <Fragment key={stage}>
@@ -122,7 +105,6 @@ export function WorkflowStages({
               stage={stage}
               index={index}
               done={done}
-              hideConfirm={hideConfirm}
               onConfirm={() => handleConfirm(stage)}
               onUndo={() => handleUndo(stage)}
             />
@@ -134,13 +116,14 @@ export function WorkflowStages({
                 onListingUpdate={onUpdate}
               />
             )}
-            {manualConfig && (
+            {manualConfigs.map((config) => (
               <ManualWorkflowEmailPanel
+                key={config.kind}
                 listing={listing}
-                config={manualConfig}
+                config={config}
                 onListingUpdate={onUpdate}
               />
-            )}
+            ))}
           </Fragment>
         );
       })}
@@ -151,9 +134,10 @@ export function WorkflowStages({
     <div className="card">
       <h2 className="mb-1 text-sm font-semibold text-slate-900">Workflow</h2>
       <p className="mb-4 text-xs text-slate-500">
-        Steps 3 & 6–8, 10–12 & 14: preview and send via Gmail. Step 6 & 14:
-        edit recipients if needed (Step 6 prefills buyer email when set). Step 10
-        Welcome Pack: attach PDF manually in Gmail after send.
+        Every step has Confirm. Steps 3 & 6–8, 10–12 & 14 also have email panels
+        — send email separately, then Confirm when the step is done. Step 8 has
+        buyer deposit email and accountant deposit receipt. Step 10 Welcome Pack:
+        attach PDF manually in Gmail after send.
       </p>
 
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">

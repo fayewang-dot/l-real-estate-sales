@@ -59,7 +59,12 @@ export async function verifySmtpCredentials(
   const errors: string[] = [];
 
   for (const { method, options } of attempts) {
-    const transport = nodemailer.createTransport(options);
+    const transport = nodemailer.createTransport({
+      ...options,
+      connectionTimeout: 12_000,
+      greetingTimeout: 12_000,
+      socketTimeout: 12_000,
+    });
     try {
       await transport.verify();
       transport.close();

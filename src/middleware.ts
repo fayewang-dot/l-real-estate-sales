@@ -7,6 +7,7 @@ const PUBLIC_PATHS = ["/login"];
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
   if (pathname === "/api/auth/portal/login") return true;
+  if (pathname === "/api/auth/portal/session") return true;
   return false;
 }
 

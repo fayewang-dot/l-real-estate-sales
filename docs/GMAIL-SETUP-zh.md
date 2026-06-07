@@ -18,6 +18,7 @@
 
 ```
 http://localhost:3000/api/auth/google/callback
+https://listings.lrealestate.com.au/api/auth/google/callback
 ```
 
 6. 创建后会显示 **Client ID** 和 **Client secret**，复制保存。
@@ -53,6 +54,22 @@ npm run dev:clean
 ## 第四步：发信
 
 在 listing 页面勾选审阅 → **Send via Gmail**。
+
+## Production（Railway）额外步骤
+
+Railway **Hobby 计划封锁 SMTP**（587/465），production 必须使用 **Google OAuth + Gmail HTTPS API**。
+
+1. 在 Google Cloud OAuth 重定向 URI 中加入（见第一步）。
+2. 在 **Railway → Variables** 添加：
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `GMAIL_SESSION_SECRET`（随机长字符串）
+   - `GOOGLE_REDIRECT_URI` = `https://listings.lrealestate.com.au/api/auth/google/callback`
+3. 部署后打开 https://listings.lrealestate.com.au/settings/gmail
+4. 点 **Google 登录连接** → 用 `faye.wang@Lrealestate.com.au` 授权
+5. Refresh token 会保存到 Volume（`/app/data/gmail-oauth.json`），redeploy 后仍可用
+
+`GMAIL_USER` / `GMAIL_APP_PASSWORD` 可保留（本地 dev 用），production 发信走 OAuth。
 
 ---
 

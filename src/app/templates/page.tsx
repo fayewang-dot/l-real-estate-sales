@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { CustomTemplatesSection } from "@/components/templates/CustomTemplatesSection";
 import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
 import {
   BILINGUAL_EMAIL_KINDS,
@@ -53,6 +54,9 @@ const SAMPLE_LISTING: Listing = {
   accountantDepositEmailSentTo: "",
   accountantDepositEmailSentAt: "",
   accountantDepositEmailNotes: "",
+  accountantDepositReceiptEmailSentTo: "",
+  accountantDepositReceiptEmailSentAt: "",
+  accountantDepositReceiptEmailNotes: "",
   lifecycleStatus: "conditional_sold",
   lifecycleStatusManual: false,
   archivedAt: "",
@@ -67,6 +71,10 @@ const TABS: { id: WorkflowEmailKind; label: string }[] = [
   { id: "offer-instruction", label: "Offer instruction (Step 6)" },
   { id: "offer-signed-deposit", label: "Offer signed — $2k (Step 7)" },
   { id: "deposit-payment", label: "Deposit payment (Step 8)" },
+  {
+    id: "accountant-deposit-receipt",
+    label: "Accountant deposit receipt (Step 8)",
+  },
   { id: "sold-update", label: "Sold update / Welcome Pack (Step 10)" },
   { id: "pre-settlement", label: "Pre-settlement inspection (Step 11)" },
   { id: "vendor-bank", label: "Vendor bank details (Step 12)" },
@@ -100,6 +108,13 @@ const PLACEHOLDER_HINT: Record<WorkflowEmailKind, React.ReactNode> = {
       <code className="text-xs">{"{{propertyAddress}}"}</code>,{" "}
       <code className="text-xs">{"{{apartmentNumber}}"}</code>,{" "}
       <code className="text-xs">{"{{depositAmount}}"}</code>
+    </>
+  ),
+  "accountant-deposit-receipt": (
+    <>
+      <code className="text-xs">{"{{propertyAddress}}"}</code>,{" "}
+      <code className="text-xs">{"{{buyerName}}"}</code>,{" "}
+      <code className="text-xs">{"{{depositTotal}}"}</code>
     </>
   ),
   "sold-update": (
@@ -277,6 +292,8 @@ function TemplatesContent() {
       </div>
 
       <TemplateEditor kind={activeTab} />
+
+      <CustomTemplatesSection />
     </>
   );
 }

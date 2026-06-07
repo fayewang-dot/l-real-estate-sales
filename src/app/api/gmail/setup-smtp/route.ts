@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { writeEnvLocal } from "@/lib/gmail/env-file";
 import { getSmtpConfig } from "@/lib/gmail/config";
+import { writeVolumeSmtp, clearVolumeSmtp } from "@/lib/gmail/smtp-storage";
 import { verifySmtpCredentials } from "@/lib/gmail/verify-smtp";
 
 export async function POST(request: NextRequest) {
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     GOOGLE_CLIENT_ID: "",
     GOOGLE_CLIENT_SECRET: "",
   });
+  writeVolumeSmtp({ user: email, appPassword });
 
   const verify = await verifySmtpCredentials(email, appPassword);
   if (!verify.ok) {
@@ -59,5 +61,6 @@ export async function DELETE() {
     GMAIL_USER: "",
     GMAIL_APP_PASSWORD: "",
   });
+  clearVolumeSmtp();
   return NextResponse.json({ ok: true });
 }

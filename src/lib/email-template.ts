@@ -335,6 +335,37 @@ L Real Estate`,
   bodyZh: "",
 };
 
+export const DEFAULT_ACCOUNTANT_DEPOSIT_RECEIPT_TEMPLATE: EmailTemplate = {
+  id: "accountant-deposit-receipt",
+  name: "Accountant — deposit receipt (Step 8)",
+  subjectEn: "Deposit receipt request — {{propertyAddress}}",
+  bodyEn: `Dear Accountant,
+
+I hope you are well.
+
+Please be advised that the purchaser has completed payment of the 10% deposit for the following property. Could you kindly prepare and issue the deposit receipt accordingly?
+
+Property: {{propertyAddress}}
+
+Purchaser(s): {{buyerName}}
+
+Deposit Amount: AUD {{depositTotal}}
+
+Please forward the receipt to me once issued for our records and purchaser correspondence.
+
+Should you require any additional information, please let me know.
+
+Many thanks.
+
+Kind regards,
+Faye Wang
+L Real Estate`,
+  subjectZh: "",
+  bodyZh: "",
+};
+
+export const EMAIL_PLACEHOLDER_HINT = `{{propertyAddress}}, {{vendorName}}, {{vendor name}}, {{buyerName}}, {{buyer name}}, {{purchaserName}}, {{apartmentNumber}}, {{amount}}, {{depositAmount}}, {{depositTotal}}, {{purchasePrice}}, {{commission}}, {{commissionAmount}}, {{netTransferToVendor}}, {{inspectionOption1}}, {{inspectionOption2}}`;
+
 export const DEFAULT_SOLD_UPDATE_TEMPLATE: EmailTemplate = {
   id: "sold-update-welcome-pack",
   name: "Sold update — Welcome Pack",
