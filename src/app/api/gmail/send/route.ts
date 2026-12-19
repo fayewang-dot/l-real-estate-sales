@@ -26,6 +26,9 @@ export async function POST(request: NextRequest) {
     subject?: string;
     body?: string;
     reviewed?: boolean;
+    from?: string;
+    cc?: string | string[];
+    bcc?: string | string[];
   };
   try {
     body = await request.json();
@@ -41,6 +44,9 @@ export async function POST(request: NextRequest) {
   }
 
   const recipients = normalizeRecipients(body.to);
+  const cc = normalizeRecipients(body.cc);
+  const bcc = normalizeRecipients(body.bcc);
+  const from = body.from?.trim();
   const subject = body.subject?.trim();
   const text = body.body?.trim();
 
@@ -52,7 +58,7 @@ export async function POST(request: NextRequest) {
   }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const invalid = recipients.filter((e) => !emailRegex.test(e));
+  const invalid = [...recipients, ...cc, ...bcc, ...(from ? [from] : [])].filter((e) => !emailRegex.test(e));
   if (invalid.length > 0) {
     return NextResponse.json(
       { error: `Invalid email: ${invalid.join(", ")}` },
@@ -65,6 +71,9 @@ export async function POST(request: NextRequest) {
       to: recipients,
       subject,
       body: text,
+      from,
+      cc,
+      bcc,
     });
     return NextResponse.json({
       ok: true,
