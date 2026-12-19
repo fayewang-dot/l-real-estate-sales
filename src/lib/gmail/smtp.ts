@@ -5,6 +5,9 @@ export async function sendViaSmtp(options: {
   to: string | string[];
   subject: string;
   body: string;
+  from?: string;
+  cc?: string | string[];
+  bcc?: string | string[];
 }): Promise<{ messageId?: string }> {
   const config = getSmtpConfig();
   if (!config) {
@@ -19,8 +22,10 @@ export async function sendViaSmtp(options: {
   const to = Array.isArray(options.to) ? options.to.join(", ") : options.to;
 
   const info = await transport.sendMail({
-    from: `Faye Wang <${config.user}>`,
+    from: options.from || `Faye Wang <${config.user}>`,
     to,
+    cc: options.cc,
+    bcc: options.bcc,
     subject: options.subject,
     text: options.body,
   });
