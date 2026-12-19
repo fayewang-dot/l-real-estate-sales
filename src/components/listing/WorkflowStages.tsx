@@ -8,7 +8,7 @@ import { EmailDraftPanel } from "@/components/email/EmailDraftPanel";
 import { STAGE_EMAIL_KIND } from "@/components/email/email-panel-config";
 import { ManualWorkflowEmailPanel } from "@/components/workflow/ManualWorkflowEmailPanel";
 import { manualEmailConfigsForStage } from "@/components/workflow/manual-email-config";
-import { InlineWorkflowTemplatePanel } from "@/components/workflow/InlineWorkflowTemplatePanel";
+import { InlineWorkflowTemplatePanel } from "@/components/workflow/InlineWorkflowTemplatePanelImpl";
 
 const CAMPAIGN_STAGE_COUNT = 5;
 const CONFIG_KEY = "lre.workflow-stage-config.v1";
