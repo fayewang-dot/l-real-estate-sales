@@ -1,10 +1,12 @@
 import type { ListingOwner } from "@/types/listing";
 
-export const WORKSPACES: ListingOwner[] = ["faye", "sales"];
+export const WORKSPACES: ListingOwner[] = ["faye", "june", "justin"];
 
-export const WORKSPACE_LABELS: Record<ListingOwner, string> = {
+export const WORKSPACE_LABELS: Record<string, string> = {
   faye: "Faye",
-  sales: "Sales",
+  june: "June",
+  justin: "Justin",
+  sales: "June",
 };
 
 export function workspacePath(owner: ListingOwner): string {
@@ -12,5 +14,5 @@ export function workspacePath(owner: ListingOwner): string {
 }
 
 export function isListingOwner(value: string): value is ListingOwner {
-  return value === "faye" || value === "sales";
+  return /^[a-z0-9][a-z0-9-]*$/.test(value) && value !== "summary";
 }

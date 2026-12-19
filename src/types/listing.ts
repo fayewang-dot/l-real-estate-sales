@@ -28,7 +28,8 @@ export type ListingLifecycleStatus =
   | "settled"
   | "archived";
 
-export type ListingOwner = "faye" | "sales";
+// Keep the known workspaces strongly named while allowing Portal-created workspaces.
+export type ListingOwner = "faye" | "june" | "justin" | "sales" | (string & {});
 
 export interface AuditEntry {
   id: string;
