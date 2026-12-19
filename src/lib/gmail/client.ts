@@ -86,13 +86,16 @@ function encodeMimeMessage(raw: string): string {
 
 export async function sendGmailMessage(
   stored: GmailTokens,
-  options: { to: string; subject: string; body: string }
+  options: { to: string; subject: string; body: string; from?: string; cc?: string | string[]; bcc?: string | string[] }
 ): Promise<{ refreshed: GmailTokens | null; messageId?: string }> {
   const { client, refreshed } = await getAuthorizedClient(stored);
   const gmail = google.gmail({ version: "v1", auth: client });
 
   const mime = [
     `To: ${options.to}`,
+    ...(options.from ? [`From: ${options.from}`] : []),
+    ...(options.cc && (Array.isArray(options.cc) ? options.cc.length : options.cc) ? [`Cc: ${Array.isArray(options.cc) ? options.cc.join(", ") : options.cc}`] : []),
+    ...(options.bcc && (Array.isArray(options.bcc) ? options.bcc.length : options.bcc) ? [`Bcc: ${Array.isArray(options.bcc) ? options.bcc.join(", ") : options.bcc}`] : []),
     `Subject: ${options.subject}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=utf-8",
