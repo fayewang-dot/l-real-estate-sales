@@ -10,6 +10,7 @@ import { ManualWorkflowEmailPanel } from "@/components/workflow/ManualWorkflowEm
 import { manualEmailConfigsForStage } from "@/components/workflow/manual-email-config";
 import { InlineWorkflowTemplatePanel } from "@/components/workflow/InlineWorkflowTemplatePanelImpl";
 
+// Inline workflow templates are managed directly from each workflow step.
 const CAMPAIGN_STAGE_COUNT = 5;
 const CONFIG_KEY = "lre.workflow-stage-config.v1";
 
