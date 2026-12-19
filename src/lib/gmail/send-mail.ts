@@ -13,6 +13,9 @@ export async function sendWorkflowEmail(options: {
   to: string | string[];
   subject: string;
   body: string;
+  from?: string;
+  cc?: string | string[];
+  bcc?: string | string[];
 }): Promise<{ messageId?: string; mode: "smtp" | "oauth" }> {
   const tokens = await getGmailTokens();
   const smtp = getSmtpConfig();
@@ -24,6 +27,9 @@ export async function sendWorkflowEmail(options: {
         to,
         subject: options.subject,
         body: options.body,
+        from: options.from,
+        cc: options.cc,
+        bcc: options.bcc,
       });
       if (result.refreshed) {
         await setGmailTokens(result.refreshed);
