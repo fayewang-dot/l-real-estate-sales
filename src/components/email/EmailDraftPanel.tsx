@@ -50,6 +50,9 @@ export function EmailDraftPanel({
     error?: string;
   } | null>(null);
   const [template, setTemplate] = useState(() => loadEmailTemplate(emailKind));
+  const [additionalContent, setAdditionalContent] = useState(
+    () => listing.workflowEmailAdditionalContent?.[emailKind] ?? ""
+  );
   const [additionalTo, setAdditionalTo] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
@@ -64,15 +67,23 @@ export function EmailDraftPanel({
     setTemplate(loadEmailTemplate(emailKind));
   }, [emailKind]);
 
+  useEffect(() => {
+    setAdditionalContent(listing.workflowEmailAdditionalContent?.[emailKind] ?? "");
+  }, [listing.workflowEmailAdditionalContent, emailKind]);
+
   const placeholders = useMemo(
     () => placeholdersFromListing(listing),
     [listing]
   );
 
-  const draft = useMemo(
-    () => buildEmailDraft(template, placeholders),
-    [template, placeholders]
-  );
+  const draft = useMemo(() => {
+    const base = buildEmailDraft(template, placeholders);
+    if (!additionalContent.trim()) return base;
+    return {
+      ...base,
+      bodyPlain: `${base.bodyPlain}\n\n${additionalContent.trim()}`,
+    };
+  }, [template, placeholders, additionalContent]);
 
   const recipients = useMemo(
     () => parseRecipientList(listing.vendorEmail, additionalTo),
@@ -123,6 +134,10 @@ export function EmailDraftPanel({
 
       const updated: Listing = {
         ...listing,
+        workflowEmailAdditionalContent: {
+          ...(listing.workflowEmailAdditionalContent ?? {}),
+          [emailKind]: additionalContent,
+        },
         auditTrail: [
           ...listing.auditTrail,
           createAuditEntry(
@@ -150,6 +165,19 @@ export function EmailDraftPanel({
     !sending;
 
   const gmailOk = gmail?.canSend ?? gmail?.connected;
+
+  const saveAdditionalContent = async () => {
+    const updated: Listing = {
+      ...listing,
+      workflowEmailAdditionalContent: {
+        ...(listing.workflowEmailAdditionalContent ?? {}),
+        [emailKind]: additionalContent,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    await listingRepo.save(updated);
+    onListingUpdate?.(updated);
+  };
 
   const panelBody = (
     <div className={embedded ? "space-y-3 pt-2" : "space-y-4"}>
@@ -179,6 +207,23 @@ export function EmailDraftPanel({
             Invalid: {invalidEmails.join(", ")}
           </p>
         )}
+      </div>
+
+      <div>
+        <label className="label">Additional content for this email (optional)</label>
+        <textarea
+          className="input min-h-[90px] text-sm"
+          placeholder="Type any extra instructions or context for this email. It will be added to the preview and sent email only."
+          value={additionalContent}
+          onChange={(e) => setAdditionalContent(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn-secondary mt-2 text-xs py-1.5 px-3"
+          onClick={saveAdditionalContent}
+        >
+          Save extra content
+        </button>
       </div>
 
       <div className="flex flex-wrap gap-2">

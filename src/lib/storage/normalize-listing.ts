@@ -52,6 +52,7 @@ export function normalizeListing(listing: Listing): Listing {
       listing.accountantDepositReceiptEmailSentAt ?? "",
     accountantDepositReceiptEmailNotes:
       listing.accountantDepositReceiptEmailNotes ?? "",
+    workflowEmailAdditionalContent: listing.workflowEmailAdditionalContent ?? {},
     lifecycleStatus: listing.lifecycleStatus ?? deriveLifecycleStatus(listing),
     lifecycleStatusManual: listing.lifecycleStatusManual ?? false,
     archivedAt: listing.archivedAt ?? "",

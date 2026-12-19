@@ -9,8 +9,8 @@ import {
 } from "@/lib/auth/portal-session";
 
 export async function POST(req: NextRequest) {
-  const creds = getPortalCredentials();
-  if (!creds) {
+  const users = getPortalCredentials();
+  if (!users) {
     return NextResponse.json(
       { error: "Portal login is not configured on the server." },
       { status: 503 }
@@ -27,10 +27,13 @@ export async function POST(req: NextRequest) {
   const email = normalizeLoginEmail(body.email ?? "");
   const password = body.password?.trim() ?? "";
 
-  if (
-    email !== normalizeLoginEmail(creds.email) ||
-    !safeEqual(password, creds.password)
-  ) {
+  const user = users.find(
+    (candidate) =>
+      email === normalizeLoginEmail(candidate.email) &&
+      safeEqual(password, candidate.password)
+  );
+
+  if (!user) {
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
   }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { createEmptyListing } from "@/lib/listing-factory";
 import {
@@ -21,6 +21,67 @@ import { WORKSPACE_LABELS, workspacePath } from "@/lib/workspace";
 
 type ListView = "mine" | "other" | "all";
 
+const DASHBOARD_SECTIONS: Array<{
+  status: ListingLifecycleStatus;
+  title: string;
+  description: string;
+}> = [
+  { status: "pre_market", title: "Pre-market", description: "Preparing to list" },
+  { status: "on_market", title: "On market", description: "Currently being marketed" },
+  {
+    status: "conditional_sold",
+    title: "Conditional sold",
+    description: "Waiting for conditions to become unconditional",
+  },
+  {
+    status: "unconditional_sold",
+    title: "Unconditional sold",
+    description: "Waiting for settlement",
+  },
+  { status: "settled", title: "Settled", description: "Settlement completed" },
+];
+
+function dateOnly(value: string): Date | null {
+  if (!value) return null;
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function daysFromToday(value: string): number | null {
+  const date = dateOnly(value);
+  if (!date) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((date.getTime() - today.getTime()) / 86400000);
+}
+
+function formatDate(value: string): string {
+  const date = dateOnly(value);
+  return date ? date.toLocaleDateString("en-AU") : "Date not entered";
+}
+
+function calendarUrl(listing: Listing, kind: "unconditional" | "settlement") {
+  const date = kind === "unconditional" ? listing.unconditionalDate : listing.settlementDate;
+  if (!date) return null;
+  const end = new Date(`${date}T00:00:00`);
+  end.setDate(end.getDate() + 1);
+  const dateEnd = end.toISOString().slice(0, 10).replace(/-/g, "");
+  const dateStart = date.replace(/-/g, "");
+  const title = kind === "unconditional" ? "Unconditional date" : "Settlement";
+  const text = `${title} - ${listing.propertyAddress || "Property"}`;
+  const details = `Vendor: ${listing.vendorName || ""}\nBuyer: ${listing.buyerName || ""}\nProperty: ${listing.propertyAddress || ""}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${dateStart}/${dateEnd}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(listing.propertyAddress)}`;
+}
+
+function dueLabel(days: number | null, dateLabel: string): string | null {
+  if (days === null) return null;
+  if (days < 0) return `Overdue (${dateLabel})`;
+  if (days === 0) return `Today (${dateLabel})`;
+  if (days === 1) return `Tomorrow (${dateLabel})`;
+  if (days <= 3) return `Due in ${days} days (${dateLabel})`;
+  return null;
+}
+
 function ListingCard({
   listing,
   showOwner,
@@ -32,6 +93,15 @@ function ListingCard({
 }) {
   const progress = workflowProgress(listing);
   const address = listing.propertyAddress || "Untitled property";
+  const dateKind =
+    listing.lifecycleStatus === "conditional_sold"
+      ? "unconditional"
+      : listing.lifecycleStatus === "unconditional_sold"
+        ? "settlement"
+        : null;
+  const relevantDate = dateKind === "unconditional" ? listing.unconditionalDate : dateKind === "settlement" ? listing.settlementDate : "";
+  const days = daysFromToday(relevantDate);
+  const reminder = dueLabel(days, formatDate(relevantDate));
 
   const handleStatusChange = async (status: ListingLifecycleStatus) => {
     if (status === listing.lifecycleStatus) return;
@@ -89,8 +159,66 @@ function ListingCard({
         <p className="mt-2 text-xs text-slate-400">
           Updated {new Date(listing.updatedAt).toLocaleDateString("en-AU")}
         </p>
+        {dateKind && (
+          <p className={`mt-1 text-xs ${reminder ? "font-semibold text-red-700" : "text-slate-500"}`}>
+            {dateKind === "unconditional" ? "Unconditional date" : "Settlement date"}: {formatDate(relevantDate)}
+            {reminder ? ` - ${reminder}` : ""}
+          </p>
+        )}
       </Link>
+      {dateKind && calendarUrl(listing, dateKind) && (
+        <a
+          className="mt-2 inline-block text-xs font-medium text-brand-700 underline"
+          href={calendarUrl(listing, dateKind) ?? "#"}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Add to Google Calendar
+        </a>
+      )}
     </li>
+  );
+}
+
+function DashboardSection({
+  title,
+  description,
+  listings,
+  showOwner,
+  onStatusChange,
+}: {
+  title: string;
+  description: string;
+  listings: Listing[];
+  showOwner: boolean;
+  onStatusChange: (listing: Listing) => void | Promise<void>;
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+        <span className="text-xs text-slate-400">{listings.length}</span>
+      </div>
+      {listings.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-surface-border px-3 py-3 text-xs text-slate-400">
+          No listings
+        </p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {listings.map((listing) => (
+            <ListingCard
+              key={listing.id}
+              listing={listing}
+              showOwner={showOwner}
+              onStatusChange={onStatusChange}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -111,6 +239,32 @@ function WorkspaceListingsContent({ workspace }: { workspace: ListingOwner }) {
     else if (listView === "other") rows = rows.filter((l) => l.owner === other);
     return rows;
   }, [listings, viewArchived, listView, workspace, other]);
+
+  const grouped = useMemo(() => {
+    const sortByRelevantDate = (status: ListingLifecycleStatus) => (a: Listing, b: Listing) => {
+      const field = status === "conditional_sold" ? "unconditionalDate" : "settlementDate";
+      const aTime = dateOnly(a[field])?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const bTime = dateOnly(b[field])?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      return aTime - bTime || b.updatedAt.localeCompare(a.updatedAt);
+    };
+    return DASHBOARD_SECTIONS.map((section) => ({
+      ...section,
+      listings: filtered
+        .filter((listing) => listing.lifecycleStatus === section.status)
+        .sort(section.status === "conditional_sold" || section.status === "unconditional_sold" ? sortByRelevantDate(section.status) : (a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    }));
+  }, [filtered]);
+
+  const dueSoon = useMemo(
+    () =>
+      filtered.filter((listing) => {
+        if (listing.lifecycleStatus !== "conditional_sold" && listing.lifecycleStatus !== "unconditional_sold") return false;
+        const date = listing.lifecycleStatus === "conditional_sold" ? listing.unconditionalDate : listing.settlementDate;
+        const days = daysFromToday(date);
+        return days !== null && days <= 3;
+      }),
+    [filtered]
+  );
 
   const createListing = async () => {
     const listing = createEmptyListing({ owner: workspace });
@@ -194,17 +348,24 @@ function WorkspaceListingsContent({ workspace }: { workspace: ListingOwner }) {
             </button>
           )}
         </div>
-      ) : (
+      ) : viewArchived ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {filtered.map((listing) => (
-            <ListingCard
-              key={listing.id}
-              listing={listing}
-              showOwner={listView === "all" || listView === "other"}
-              onStatusChange={saveListing}
-            />
+            <ListingCard key={listing.id} listing={listing} showOwner={listView === "all" || listView === "other"} onStatusChange={saveListing} />
           ))}
         </ul>
+      ) : (
+        <div className="space-y-6">
+          {dueSoon.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <p className="font-semibold">Upcoming actions</p>
+              <p className="mt-1 text-xs">These unconditional and settlement dates are today or within 3 days. Contact the solicitor early where needed.</p>
+            </div>
+          )}
+          {grouped.map((section) => (
+            <DashboardSection key={section.status} title={section.title} description={section.description} listings={section.listings} showOwner={listView === "all" || listView === "other"} onStatusChange={saveListing} />
+          ))}
+        </div>
       )}
     </>
   );

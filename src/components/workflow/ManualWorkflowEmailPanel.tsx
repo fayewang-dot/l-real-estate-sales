@@ -64,6 +64,9 @@ export function ManualWorkflowEmailPanel({
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
   const [copyHint, setCopyHint] = useState<string | null>(null);
   const [template, setTemplate] = useState(() => loadEmailTemplate(kind));
+  const [additionalContent, setAdditionalContent] = useState(
+    () => listing.workflowEmailAdditionalContent?.[kind] ?? ""
+  );
 
   const emailSent = Boolean(String(listing[fields.sentAt] ?? "").trim());
 
@@ -72,10 +75,14 @@ export function ManualWorkflowEmailPanel({
     [listing]
   );
 
-  const draft = useMemo(
-    () => buildEmailDraft(template, placeholders),
-    [template, placeholders]
-  );
+  const draft = useMemo(() => {
+    const base = buildEmailDraft(template, placeholders);
+    if (!additionalContent.trim()) return base;
+    return {
+      ...base,
+      bodyPlain: `${base.bodyPlain}\n\n${additionalContent.trim()}`,
+    };
+  }, [template, placeholders, additionalContent]);
 
   const recipients = useMemo(
     () =>
@@ -97,7 +104,8 @@ export function ManualWorkflowEmailPanel({
         new Date().toISOString().slice(0, 10)
     );
     setNotes(String(listing[fields.notes] ?? ""));
-  }, [listing, config, fields.sentAt, fields.notes, fields.sentTo]);
+    setAdditionalContent(listing.workflowEmailAdditionalContent?.[kind] ?? "");
+  }, [listing, config, fields.sentAt, fields.notes, fields.sentTo, kind]);
 
   useEffect(() => {
     if (expanded) setTemplate(loadEmailTemplate(kind));
@@ -124,6 +132,10 @@ export function ManualWorkflowEmailPanel({
     [fields.sentTo]: overrides?.sentTo ?? sentTo.trim(),
     [fields.sentAt]: overrides?.sentAt ?? sentAt,
     [fields.notes]: overrides?.notes ?? notes.trim(),
+    workflowEmailAdditionalContent: {
+      ...(base.workflowEmailAdditionalContent ?? {}),
+      [kind]: additionalContent,
+    },
   });
 
   const copyText = async (label: string, text: string) => {
@@ -291,6 +303,16 @@ export function ManualWorkflowEmailPanel({
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-surface-border bg-white p-3 text-xs text-slate-800">
                 {draft.bodyPlain}
               </pre>
+            </div>
+
+            <div>
+              <label className="label">Additional content for this email (optional)</label>
+              <textarea
+                className="input min-h-[90px] text-sm"
+                placeholder="Type extra instructions or context for this email before previewing or sending."
+                value={additionalContent}
+                onChange={(e) => setAdditionalContent(e.target.value)}
+              />
             </div>
 
             <div className="flex flex-wrap gap-2">
