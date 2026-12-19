@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Listing } from "@/types/listing";
+import type { EmailTemplate, Listing } from "@/types/listing";
 import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
 import { createAuditEntry } from "@/lib/listing-factory";
 import { listingRepo } from "@/lib/storage";
 import {
   isValidEmail,
   loadEmailTemplate,
+  saveEmailTemplate,
 } from "@/lib/storage/email-template-storage";
 import { EmailPreviewModal } from "@/components/email/EmailPreviewModal";
 import type { ManualEmailStageConfig } from "./manual-email-config";
@@ -64,6 +65,11 @@ export function ManualWorkflowEmailPanel({
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
   const [copyHint, setCopyHint] = useState<string | null>(null);
   const [template, setTemplate] = useState(() => loadEmailTemplate(kind));
+  const [from, setFrom] = useState("");
+  const [cc, setCc] = useState("");
+  const [bcc, setBcc] = useState("");
+  const [editingTemplate, setEditingTemplate] = useState(false);
+  const [templateDraft, setTemplateDraft] = useState<EmailTemplate>(() => loadEmailTemplate(kind));
   const [additionalContent, setAdditionalContent] = useState(
     () => listing.workflowEmailAdditionalContent?.[kind] ?? ""
   );
@@ -93,7 +99,9 @@ export function ManualWorkflowEmailPanel({
     [sentTo]
   );
 
-  const invalidEmails = recipients.filter((e) => !isValidEmail(e));
+  const ccRecipients = cc.split(/[,;\n]+/).map((e) => e.trim()).filter(Boolean);
+  const bccRecipients = bcc.split(/[,;\n]+/).map((e) => e.trim()).filter(Boolean);
+  const invalidEmails = [...recipients, ...ccRecipients, ...bccRecipients].filter((e) => !isValidEmail(e));
   const hasValidRecipients =
     recipients.length > 0 && invalidEmails.length === 0;
 
@@ -114,7 +122,9 @@ export function ManualWorkflowEmailPanel({
   const loadGmailStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/gmail/status");
-      setGmail(await res.json());
+      const status = await res.json();
+      setGmail(status);
+      if (status.email) setFrom((current) => current || status.email);
     } catch {
       setGmail({ configured: false, connected: false, email: null });
     }
@@ -171,6 +181,9 @@ export function ManualWorkflowEmailPanel({
           to: recipients,
           subject: draft.subject,
           body: draft.bodyPlain,
+          from: from.trim() || undefined,
+          cc: ccRecipients,
+          bcc: bccRecipients,
           reviewed: true,
         }),
       });
@@ -210,6 +223,13 @@ export function ManualWorkflowEmailPanel({
     } finally {
       setSending(false);
     }
+  };
+
+  const saveInlineTemplate = () => {
+    const next = { ...templateDraft, name: templateDraft.name.trim() || template.name };
+    saveEmailTemplate(next, kind);
+    setTemplate(next);
+    setEditingTemplate(false);
   };
 
   const saveDraft = async () => {
@@ -289,6 +309,20 @@ export function ManualWorkflowEmailPanel({
                   Invalid: {invalidEmails.join(", ")}
                 </p>
               )}
+            </div>
+
+            <div className="rounded-lg border border-surface-border bg-white p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><label className="label mb-0">Template</label><button type="button" className="btn-secondary text-xs py-1.5 px-3" onClick={() => { setTemplateDraft(template); setEditingTemplate(!editingTemplate); }}>{editingTemplate ? "Close editor" : "Edit template here"}</button></div>
+              {editingTemplate ? <div className="space-y-2"><input className="input text-sm" placeholder="Template name" value={templateDraft.name} onChange={(e) => setTemplateDraft({ ...templateDraft, name: e.target.value })} /><input className="input text-sm" placeholder="Subject" value={templateDraft.subjectEn} onChange={(e) => setTemplateDraft({ ...templateDraft, subjectEn: e.target.value })} /><textarea className="input min-h-[150px] text-sm" placeholder="Email body" value={templateDraft.bodyEn} onChange={(e) => setTemplateDraft({ ...templateDraft, bodyEn: e.target.value })} /><button type="button" className="btn-primary text-xs py-1.5 px-3" onClick={saveInlineTemplate}>Save template</button></div> : <p className="text-xs text-slate-600">{template.name} · You can edit and save this template without leaving Workflow.</p>}
+            </div>
+
+            <div>
+              <label className="label">From</label>
+              <input className="input text-sm" placeholder="sender@example.com" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <label className="label mt-2">CC</label>
+              <input className="input text-sm" placeholder="cc@example.com, another@example.com" value={cc} onChange={(e) => setCc(e.target.value)} />
+              <label className="label mt-2">BCC</label>
+              <input className="input text-sm" placeholder="bcc@example.com" value={bcc} onChange={(e) => setBcc(e.target.value)} />
             </div>
 
             <div>
