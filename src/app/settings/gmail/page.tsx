@@ -1,5 +1,9 @@
 "use client";
 
+/* The OAuth endpoint is intentionally a plain anchor so the browser performs
+ * a full navigation and starts the Google authorization flow. */
+/* eslint-disable @next/next/no-html-link-for-pages */
+
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
