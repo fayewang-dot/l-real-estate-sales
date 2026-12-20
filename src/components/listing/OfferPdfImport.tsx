@@ -29,6 +29,7 @@ function buildDepositDisplay(
 
 function extractionFromEdits(edits: {
   purchaserName: string;
+  buyerEmail: string;
   purchasePrice: string;
   depositTotal: string;
   depositPaid: string;
@@ -65,6 +66,7 @@ export function OfferPdfImport({
   const [review, setReview] = useState<OfferExtraction | null>(null);
   const [edits, setEdits] = useState<{
     purchaserName: string;
+    buyerEmail: string;
     purchasePrice: string;
     depositTotal: string;
     depositPaid: string;
@@ -77,6 +79,7 @@ export function OfferPdfImport({
   const syncEditsFromReview = (r: OfferExtraction) => {
     setEdits({
       purchaserName: r.purchaserName,
+      buyerEmail: r.buyerEmail,
       purchasePrice: r.purchasePrice,
       depositTotal: r.depositTotal,
       depositPaid: r.depositPaid || "$0",
@@ -198,6 +201,16 @@ export function OfferPdfImport({
                 className="input text-sm"
                 value={edits.purchaserName}
                 onChange={(e) => setEdit("purchaserName", e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label">Buyer email</label>
+              <input
+                type="email"
+                className="input text-sm"
+                value={edits.buyerEmail}
+                onChange={(e) => setEdit("buyerEmail", e.target.value)}
+                placeholder="buyer@example.com"
               />
             </div>
             <div>
