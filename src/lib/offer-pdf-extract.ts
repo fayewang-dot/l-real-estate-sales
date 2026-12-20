@@ -46,6 +46,14 @@ function extractPurchaserName(text: string): string {
   return "";
 }
 
+function extractBuyerEmail(text: string): string {
+  const labelled = text.match(/(?:buyer|purchaser)(?:\s+e-?mail)?\s*[:\-]\s*([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i);
+  if (labelled?.[1]) return labelled[1].trim();
+  const purchaserBlock = text.match(/(?:^|\n)Purchaser\s*\n([\s\S]{0,1200}?)(?=\nPurchaser(?:'s)? legal practitioner|\nVendor|\nSettlement)/i);
+  const email = purchaserBlock?.[1]?.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  return email?.[0]?.trim() ?? "";
+}
+
 function findPaymentSection(text: string): string {
   const normalized = text.replace(/\r\n/g, "\n");
 
@@ -58,14 +66,14 @@ function findPaymentSection(text: string): string {
       normalized.length,
       priceRow + 4500
     );
-    return normalizeWhitespace(normalized.slice(windowStart, windowEnd));
+    return normalizeWhitespace(normalized.slice(windowStart, windowEnd).split(/\bLease \(general condition 5\.1\)/i)[0]);
   }
 
   const start = normalized.search(/\bPayment\b/i);
   if (start < 0) return "";
   const end = normalized.search(/\bSpecial Conditions\b/i);
   const slice = normalized.slice(start, end > start ? end : start + 5000);
-  return normalizeWhitespace(slice);
+  return normalizeWhitespace(slice.split(/\bLease \(general condition 5\.1\)/i)[0]);
 }
 
 export interface PaymentColumns {
@@ -141,6 +149,10 @@ function parseSettlementDates(payment: string): string[] {
   return [];
 }
 
+function parseMoneyTokens(value: string): number[] {
+  return [...value.matchAll(/(?<![\d/])\$?\s*(\d{1,3}(?:,\d{3})+|\d{4,})(?![\d/])/g)].map((match) => parseMoney(match[1]));
+}
+
 /** Parse multi-column Victorian contract of sale payment particulars */
 export function parsePaymentColumns(payment: string): PaymentColumns {
   const prices =
@@ -169,6 +181,20 @@ export function parsePaymentColumns(payment: string): PaymentColumns {
   }
 
   const settlementDates = parseSettlementDates(payment);
+
+  if (prices.length === 0) {
+    const paidValues = new Set(
+      [...payment.matchAll(/([\d,]+)\s+has been paid/gi)].map((match) => parseMoney(match[1]))
+    );
+    const fallbackValues = parseMoneyTokens(payment)
+      .filter((value) => value >= 1000 && !paidValues.has(value))
+      .slice(-3);
+    if (fallbackValues.length >= 3) {
+      prices.push(fallbackValues[0]);
+      balances.push(fallbackValues[1]);
+      depositTotals.push(fallbackValues[2]);
+    }
+  }
 
   return {
     prices,
@@ -225,9 +251,13 @@ export function parseOfferText(
   const depositPaid = valueAtColumn(columns.depositPaid, col, 0);
   const depositDue = Math.max(0, depositTotal - depositPaid);
   const dueDate = valueAtColumn(columns.depositDueDates, col, "");
-  const settlementAus = settlementForColumn(columns.settlementDates, col);
+  const fallbackSettlementDates = [...payment.matchAll(/(?<![\d/])(\d{1,2}\/\d{1,2}\/\d{4})(?![\d/])/g)].map((match) => match[1]);
+  const settlementDates = columns.settlementDates.length
+    ? columns.settlementDates
+    : fallbackSettlementDates.slice(-Math.max(columns.prices.length, 1));
+  const settlementAus = settlementForColumn(settlementDates, col);
 
-  const loanBlock = payment.match(
+  const loanBlock = text.match(
     /Loan \(general condition 20\)[\s\S]{0,400}/i
   )?.[0];
   let loanApprovalIso = "";
@@ -238,6 +268,7 @@ export function parseOfferText(
   }
 
   const purchaserName = extractPurchaserName(text);
+  const buyerEmail = extractBuyerEmail(text);
   const purchasePrice = priceNum ? formatMoney(priceNum) : "";
   const depositAmountDisplay =
     depositTotal > 0
@@ -260,6 +291,7 @@ export function parseOfferText(
 
   return {
     purchaserName,
+    buyerEmail,
     purchasePrice,
     depositTotal: depositTotal ? formatMoney(depositTotal) : "",
     depositPaid: formatMoney(depositPaid),
@@ -305,6 +337,7 @@ function emptyOfferExtraction(
 ): OfferExtraction {
   return {
     purchaserName: "",
+    buyerEmail: "",
     purchasePrice: "",
     depositTotal: "",
     depositPaid: "",
@@ -351,5 +384,6 @@ export function offerExtractionToFormFields(
   if (offer.loanApprovalDateIso.trim())
     fields.unconditionalDate = offer.loanApprovalDateIso;
   if (offer.purchaserName.trim()) fields.buyerName = offer.purchaserName;
+  if (offer.buyerEmail.trim()) fields.buyerEmail = offer.buyerEmail;
   return fields;
 }
