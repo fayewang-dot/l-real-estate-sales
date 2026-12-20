@@ -189,6 +189,9 @@ export function ListingForm({
               ...(fields.buyerName !== undefined && {
                 buyerName: fields.buyerName,
               }),
+              ...(fields.buyerEmail !== undefined && {
+                buyerEmail: fields.buyerEmail,
+              }),
             })
           }
         />
@@ -238,8 +241,8 @@ export function ListingForm({
             placeholder="buyer@example.com"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Manual entry — used for workflow emails (steps 7–8). Offer PDF
-            import does not change this field.
+            Extracted from the signed offer when available; review before saving.
+            You can also enter it manually.
           </p>
         </div>
         {data.buyerName ? (
