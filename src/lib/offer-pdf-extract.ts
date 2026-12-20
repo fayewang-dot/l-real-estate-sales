@@ -360,6 +360,7 @@ export type OfferFormFields = {
   settlementDate?: string;
   unconditionalDate?: string;
   buyerName?: string;
+  buyerEmail?: string;
 };
 
 /** Only returns fields with values — avoids wiping the form on partial parse */
