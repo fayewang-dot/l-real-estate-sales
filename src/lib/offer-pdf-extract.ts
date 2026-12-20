@@ -268,7 +268,8 @@ export function parseOfferText(
   }
 
   const purchaserName = extractPurchaserName(text);
-  const buyerEmail = extractBuyerEmail(text);
+  // These contract formats do not contain a reliable buyer email. Keep it manual.
+  const buyerEmail = "";
   const purchasePrice = priceNum ? formatMoney(priceNum) : "";
   const depositAmountDisplay =
     depositTotal > 0
