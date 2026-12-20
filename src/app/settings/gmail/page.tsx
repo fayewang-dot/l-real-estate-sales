@@ -46,7 +46,7 @@ function GmailSettingsContent() {
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [testResult, setTestResult] = useState<GmailTestResult | null>(null);
   const [hint, setHint] = useState<SetupHint | null>(null);
-  const [email, setEmail] = useState("faye.wang@Lrealestate.com.au");
+  const [email, setEmail] = useState("faye@lreproperty.com.au");
   const [appPassword, setAppPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -137,7 +137,7 @@ function GmailSettingsContent() {
         title="Gmail 连接"
         description={
           railway
-            ? "Production（listings.lrealestate.com.au）须用 Google 登录连接。Railway Hobby 封锁 SMTP，应用专用密码在此无效。"
+            ? "Production（listings.lreproperty.com.au）须用 Google 登录连接。Railway Hobby 封锁 SMTP，应用专用密码在此无效。"
             : "本地开发：可用 .env.local 中的应用专用密码，或 Google OAuth 登录连接。"
         }
         backHref="/"
@@ -174,7 +174,7 @@ function GmailSettingsContent() {
               重定向 URI 添加：{" "}
               <code className="text-[11px]">
                 {hint?.redirectUri ??
-                  "https://listings.lrealestate.com.au/api/auth/google/callback"}
+                  "https://listings.lreproperty.com.au/api/auth/google/callback"}
               </code>
             </li>
             <li>
@@ -234,7 +234,7 @@ function GmailSettingsContent() {
                 </p>
               )}
               <p className="text-xs text-slate-600">
-                须用 <strong>faye.wang@Lrealestate.com.au</strong> 登录 Google
+                须用 <strong>faye@lreproperty.com.au</strong> 登录 Google
                 后创建 16 位专用密码（不是登录密码）。
               </p>
               <button
