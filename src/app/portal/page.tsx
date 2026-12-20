@@ -31,7 +31,7 @@ export default function PortalPage() {
 
   useEffect(() => {
     try { const saved = window.localStorage.getItem(STORAGE_KEY); if (saved) setWorkspaces(JSON.parse(saved) as PortalWorkspace[]); } catch { /* defaults are safe */ }
-    fetch("/api/admin/portal-users").then(async (response) => {
+    fetch("/api/admin/accounts").then(async (response) => {
       if (!response.ok) return;
       const data = (await response.json()) as { users?: PortalUser[] };
       setUsers(data.users ?? []);
@@ -50,7 +50,7 @@ export default function PortalPage() {
 
   async function addAccount() {
     setMessage("");
-    const response = await fetch("/api/admin/portal-users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: accountEmail, password: accountPassword, role: accountRole }) });
+    const response = await fetch("/api/admin/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: accountEmail, password: accountPassword, role: accountRole }) });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     if (!response.ok) { setMessage(data.error ?? "Unable to add account."); return; }
     setUsers(data.users ?? []); setAccountEmail(""); setAccountPassword(""); setMessage("Account added.");
@@ -59,7 +59,7 @@ export default function PortalPage() {
   async function updateAccount(email: string) {
     const password = passwordEdits[email] ?? "";
     if (!password) return;
-    const response = await fetch("/api/admin/portal-users", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const response = await fetch("/api/admin/accounts", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     setMessage(response.ok ? "Password updated." : data.error ?? "Unable to update password.");
     if (response.ok) { setUsers(data.users ?? []); setPasswordEdits((current) => ({ ...current, [email]: "" })); }
@@ -67,7 +67,7 @@ export default function PortalPage() {
 
   async function removeAccount(email: string) {
     if (!window.confirm(`Delete login account ${email}?`)) return;
-    const response = await fetch(`/api/admin/portal-users?email=${encodeURIComponent(email)}`, { method: "DELETE" });
+    const response = await fetch(`/api/admin/accounts?email=${encodeURIComponent(email)}`, { method: "DELETE" });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     setMessage(response.ok ? "Account deleted." : data.error ?? "Unable to delete account.");
     if (response.ok) setUsers(data.users ?? []);
