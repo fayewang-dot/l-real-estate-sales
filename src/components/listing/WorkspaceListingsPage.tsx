@@ -75,7 +75,7 @@ function calendarUrl(listing: Listing, kind: "unconditional" | "settlement") {
 
 function dueLabel(days: number | null, dateLabel: string): string | null {
   if (days === null) return null;
-  if (days < 0) return `Overdue (${dateLabel})`;
+  if (days < 0) return null;
   if (days === 0) return `Today (${dateLabel})`;
   if (days === 1) return `Tomorrow (${dateLabel})`;
   if (days <= 3) return `Due in ${days} days (${dateLabel})`;
@@ -100,7 +100,7 @@ function ListingCard({
   const dateTone = (value: string) => {
     const days = daysFromToday(value);
     if (days === null) return "text-slate-500";
-    if (days < 0 || days === 0) return "font-semibold text-red-700";
+    if (days === 0) return "font-semibold text-red-700";
     if (days <= 3) return "font-semibold text-amber-700";
     return "text-slate-500";
   };
