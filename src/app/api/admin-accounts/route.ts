@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (password.length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   const users = getPortalCredentials() ?? [];
   if (users.some((user) => normalizeLoginEmail(user.email) === email)) return NextResponse.json({ error: "This login email already exists." }, { status: 409 });
-  savePortalCredentials([...users, { email, password, role: body.role === "admin" ? "admin" : "user" }]);
+  savePortalCredentials([...users, { email, password, role: body.role === "admin" ? ("admin" as const) : ("user" as const) }]);
   return NextResponse.json({ ok: true, users: safeUsers() });
 }
 
@@ -36,8 +36,8 @@ export async function PATCH(request: NextRequest) {
   const existing = getPortalUser(email);
   if (!existing) return NextResponse.json({ error: "Account not found." }, { status: 404 });
   if (existing.role === "super_admin") return NextResponse.json({ error: "The super admin account cannot be changed here." }, { status: 400 });
-  const users = (getPortalCredentials() ?? []).map((user) => user.email === existing.email ? { ...user, ...(body.password?.trim() ? { password: body.password.trim() } : {}), role: body.role === "admin" ? "admin" : "user" } : user);
   if (body.password !== undefined && body.password.trim().length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+  const users = (getPortalCredentials() ?? []).map((user) => user.email === existing.email ? { ...user, ...(body.password?.trim() ? { password: body.password.trim() } : {}), role: body.role === "admin" ? ("admin" as const) : ("user" as const) } : user);
   savePortalCredentials(users);
   return NextResponse.json({ ok: true, users: safeUsers() });
 }
