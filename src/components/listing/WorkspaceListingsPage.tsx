@@ -93,15 +93,17 @@ function ListingCard({
 }) {
   const progress = workflowProgress(listing);
   const address = listing.propertyAddress || "Untitled property";
-  const dateKind =
-    listing.lifecycleStatus === "conditional_sold"
-      ? "unconditional"
-      : listing.lifecycleStatus === "unconditional_sold"
-        ? "settlement"
-        : null;
-  const relevantDate = dateKind === "unconditional" ? listing.unconditionalDate : dateKind === "settlement" ? listing.settlementDate : "";
-  const days = daysFromToday(relevantDate);
-  const reminder = dueLabel(days, formatDate(relevantDate));
+  const dateRows = [
+    { kind: "unconditional" as const, label: "Unconditional date", value: listing.unconditionalDate },
+    { kind: "settlement" as const, label: "Settlement date", value: listing.settlementDate },
+  ];
+  const dateTone = (value: string) => {
+    const days = daysFromToday(value);
+    if (days === null) return "text-slate-500";
+    if (days < 0 || days === 0) return "font-semibold text-red-700";
+    if (days <= 3) return "font-semibold text-amber-700";
+    return "text-slate-500";
+  };
 
   const handleStatusChange = async (status: ListingLifecycleStatus) => {
     if (status === listing.lifecycleStatus) return;
@@ -159,22 +161,32 @@ function ListingCard({
         <p className="mt-2 text-xs text-slate-400">
           Updated {new Date(listing.updatedAt).toLocaleDateString("en-AU")}
         </p>
-        {dateKind && (
-          <p className={`mt-1 text-xs ${reminder ? "font-semibold text-red-700" : "text-slate-500"}`}>
-            {dateKind === "unconditional" ? "Unconditional date" : "Settlement date"}: {formatDate(relevantDate)}
-            {reminder ? ` - ${reminder}` : ""}
-          </p>
-        )}
+        <div className="mt-2 space-y-1">
+          {dateRows.map((row) => {
+            const days = daysFromToday(row.value);
+            const reminder = dueLabel(days, formatDate(row.value));
+            return (
+              <p key={row.kind} className={`text-xs ${dateTone(row.value)}`}>
+                {row.label}: {formatDate(row.value)}${reminder ? ` — ${reminder}` : ""}
+              </p>
+            );
+          })}
+        </div>
       </Link>
-      {dateKind && calendarUrl(listing, dateKind) && (
-        <a
-          className="mt-2 inline-block text-xs font-medium text-brand-700 underline"
-          href={calendarUrl(listing, dateKind) ?? "#"}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Add to Google Calendar
-        </a>
+      {dateRows.some((row) => row.value) && (
+        <div className="mt-2 flex flex-wrap gap-3">
+          {dateRows.filter((row) => row.value).map((row) => (
+            <a
+              key={row.kind}
+              className="text-xs font-medium text-brand-700 underline"
+              href={calendarUrl(listing, row.kind) ?? "#"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Add {row.kind} to Google Calendar
+            </a>
+          ))}
+        </div>
       )}
     </li>
   );
@@ -242,7 +254,7 @@ function WorkspaceListingsContent({ workspace }: { workspace: ListingOwner }) {
 
   const grouped = useMemo(() => {
     const sortByRelevantDate = (status: ListingLifecycleStatus) => (a: Listing, b: Listing) => {
-      const field = status === "conditional_sold" ? "unconditionalDate" : "settlementDate";
+      const field = status === "settled" ? "settlementDate" : "unconditionalDate";
       const aTime = dateOnly(a[field])?.getTime() ?? Number.MAX_SAFE_INTEGER;
       const bTime = dateOnly(b[field])?.getTime() ?? Number.MAX_SAFE_INTEGER;
       return aTime - bTime || b.updatedAt.localeCompare(a.updatedAt);
@@ -251,7 +263,7 @@ function WorkspaceListingsContent({ workspace }: { workspace: ListingOwner }) {
       ...section,
       listings: filtered
         .filter((listing) => listing.lifecycleStatus === section.status)
-        .sort(section.status === "conditional_sold" || section.status === "unconditional_sold" ? sortByRelevantDate(section.status) : (a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        .sort(section.status === "conditional_sold" || section.status === "unconditional_sold" || section.status === "settled" ? sortByRelevantDate(section.status) : (a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     }));
   }, [filtered]);
 
