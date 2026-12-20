@@ -108,6 +108,7 @@ export interface PaymentSettings {
 
 export interface OfferExtraction {
   purchaserName: string;
+  buyerEmail: string;
   purchasePrice: string;
   depositTotal: string;
   depositPaid: string;
