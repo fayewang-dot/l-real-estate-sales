@@ -1,8 +1,10 @@
 "use client";
 
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+
 
 type PortalWorkspace = { slug: string; label: string; locked?: boolean };
 type PortalRole = "super_admin" | "admin" | "user";
@@ -14,9 +16,11 @@ const DEFAULT_WORKSPACES: PortalWorkspace[] = [
   { slug: "justin", label: "Justin" },
 ];
 
+
 function slugify(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "-") || `workspace-${Date.now()}`;
 }
+
 
 export default function PortalPage() {
   const [workspaces, setWorkspaces] = useState<PortalWorkspace[]>(DEFAULT_WORKSPACES);
@@ -29,9 +33,10 @@ export default function PortalPage() {
   const [passwordEdits, setPasswordEdits] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
 
+
   useEffect(() => {
     try { const saved = window.localStorage.getItem(STORAGE_KEY); if (saved) setWorkspaces(JSON.parse(saved) as PortalWorkspace[]); } catch { /* defaults are safe */ }
-    fetch("/api/admin/accounts").then(async (response) => {
+    fetch("/api/admin-accounts").then(async (response) => {
       if (!response.ok) return;
       const data = (await response.json()) as { users?: PortalUser[] };
       setUsers(data.users ?? []);
@@ -39,7 +44,9 @@ export default function PortalPage() {
     }).catch(() => undefined);
   }, []);
 
+
   useEffect(() => { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspaces)); }, [workspaces]);
+
 
   function addWorkspace() {
     const label = newName.trim(); if (!label) return;
@@ -48,30 +55,34 @@ export default function PortalPage() {
     setWorkspaces((current) => [...current, { slug, label }]); setNewName("");
   }
 
+
   async function addAccount() {
     setMessage("");
-    const response = await fetch("/api/admin/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: accountEmail, password: accountPassword, role: accountRole }) });
+    const response = await fetch("/api/admin-accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: accountEmail, password: accountPassword, role: accountRole }) });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     if (!response.ok) { setMessage(data.error ?? "Unable to add account."); return; }
     setUsers(data.users ?? []); setAccountEmail(""); setAccountPassword(""); setMessage("Account added.");
   }
 
+
   async function updateAccount(email: string) {
     const password = passwordEdits[email] ?? "";
     if (!password) return;
-    const response = await fetch("/api/admin/accounts", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const response = await fetch("/api/admin-accounts", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     setMessage(response.ok ? "Password updated." : data.error ?? "Unable to update password.");
     if (response.ok) { setUsers(data.users ?? []); setPasswordEdits((current) => ({ ...current, [email]: "" })); }
   }
 
+
   async function removeAccount(email: string) {
     if (!window.confirm(`Delete login account ${email}?`)) return;
-    const response = await fetch(`/api/admin/accounts?email=${encodeURIComponent(email)}`, { method: "DELETE" });
+    const response = await fetch(`/api/admin-accounts?email=${encodeURIComponent(email)}`, { method: "DELETE" });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     setMessage(response.ok ? "Account deleted." : data.error ?? "Unable to delete account.");
     if (response.ok) setUsers(data.users ?? []);
   }
+
 
   return (
     <>
