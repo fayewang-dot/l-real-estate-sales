@@ -60,14 +60,11 @@ export function isSmtpConfigured(): boolean {
 }
 
 export function isGmailConfigured(): boolean {
-  if (getGoogleOAuthConfig()) return true;
-  if (isSmtpConfigured()) return true;
-  return false;
+  return Boolean(getGoogleOAuthConfig());
 }
 
 /** Sync hint only; send path checks OAuth cookies first in send-mail.ts */
 export function getGmailConnectionMode(): "smtp" | "oauth" | "none" {
   if (getGoogleOAuthConfig()) return "oauth";
-  if (isSmtpConfigured()) return "smtp";
   return "none";
 }

@@ -10,6 +10,7 @@
     "lint": "next lint",
     "test:extract": "npx tsx scripts/test-pdf-extract.mjs",
     "test:offer-extract": "npx tsx scripts/test-offer-extract.mjs",
+    "test:oauth-isolation": "node --test tests/oauth-isolation.test.cjs",
     "test:gmail": "node scripts/test-gmail-smtp.mjs"
   },
   "dependencies": {

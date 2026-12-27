@@ -1,12 +1,16 @@
 import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { isGmailConfigured } from "@/lib/gmail/config";
+import { getGoogleOAuthConfig } from "@/lib/gmail/config";
 import { getAuthUrl } from "@/lib/gmail/client";
-import { OAUTH_STATE_COOKIE } from "@/lib/gmail/session";
+import { OAUTH_STATE_COOKIE, stateBinding } from "@/lib/gmail/session";
+
+import { requirePortalSession } from "@/lib/auth/require-portal-session";
 
 export async function GET() {
-  if (!isGmailConfigured()) {
+  const { session, response } = await requirePortalSession();
+  if (!session) return response;
+  if (!getGoogleOAuthConfig()) {
     return NextResponse.json(
       {
         error:
@@ -18,7 +22,7 @@ export async function GET() {
 
   const state = randomBytes(16).toString("hex");
   const jar = await cookies();
-  jar.set(OAUTH_STATE_COOKIE, state, {
+  jar.set(OAUTH_STATE_COOKIE, stateBinding(state, session), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -26,5 +30,5 @@ export async function GET() {
     maxAge: 600,
   });
 
-  return NextResponse.redirect(getAuthUrl(state));
+  return NextResponse.redirect(getAuthUrl(state, session.email));
 }

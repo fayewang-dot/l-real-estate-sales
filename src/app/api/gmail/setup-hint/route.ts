@@ -3,20 +3,21 @@ import { existsSync } from "fs";
 import { join } from "path";
 import {
   getGoogleOAuthConfig,
-  getSmtpConfig,
-  isGmailConfigured,
 } from "@/lib/gmail/config";
 import { isRailwayEnvironment } from "@/lib/gmail/oauth-storage";
 
+import { requirePortalSession } from "@/lib/auth/require-portal-session";
+
 export async function GET() {
+  const { session, response } = await requirePortalSession();
+  if (!session) return response;
   const envPath = join(process.cwd(), ".env.local");
   const envExists = existsSync(envPath);
-  const smtp = getSmtpConfig();
   const oauthConfigured = Boolean(getGoogleOAuthConfig());
   const railway = isRailwayEnvironment();
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
-    (railway ? "https://listings.lrealestate.com.au" : "http://localhost:3000");
+    (railway ? "https://listings.lreproperty.com.au" : "http://localhost:3000");
 
   const redirectUri = `${appUrl}/api/auth/google/callback`;
 
@@ -31,9 +32,9 @@ export async function GET() {
 
   return NextResponse.json({
     envExists,
-    configured: isGmailConfigured(),
+    configured: oauthConfigured,
     oauthConfigured,
-    smtpConfigured: Boolean(smtp),
+    smtpConfigured: false,
     railway,
     missing,
     redirectUri,

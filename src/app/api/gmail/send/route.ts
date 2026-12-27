@@ -1,5 +1,6 @@
+import { requirePortalSession } from "@/lib/auth/require-portal-session";
 import { NextRequest, NextResponse } from "next/server";
-import { isGmailConfigured } from "@/lib/gmail/config";
+import { getGoogleOAuthConfig } from "@/lib/gmail/config";
 import { sendWorkflowEmail } from "@/lib/gmail/send-mail";
 
 function normalizeRecipients(
@@ -11,7 +12,9 @@ function normalizeRecipients(
 }
 
 export async function POST(request: NextRequest) {
-  if (!isGmailConfigured()) {
+  const { session, response } = await requirePortalSession();
+  if (!session) return response;
+  if (!getGoogleOAuthConfig()) {
     return NextResponse.json(
       {
         error:
@@ -36,7 +39,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (!body.reviewed) {
+  if (body.reviewed !== true) {
     return NextResponse.json(
       { error: "Confirm review checkbox before sending" },
       { status: 400 }
@@ -66,6 +69,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (from && from.toLowerCase() !== session.email.toLowerCase()) return NextResponse.json({ error: "Sender must match your login mailbox" }, { status: 403 });
+
   try {
     const result = await sendWorkflowEmail({
       to: recipients,
@@ -82,11 +87,6 @@ export async function POST(request: NextRequest) {
       sentTo: recipients,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Send failed";
-    const hint =
-      /535|BadCredentials|Username and Password not accepted/i.test(message)
-        ? "Check Settings → Gmail: use a 16-character App Password (not your login password). Enable 2FA at Google Account, then create one at myaccount.google.com/apppasswords."
-        : undefined;
-    return NextResponse.json({ error: message, hint }, { status: 500 });
+    return NextResponse.json({ error: "Send failed. Verify your own Gmail connection and recipients." }, { status: 500 });
   }
 }

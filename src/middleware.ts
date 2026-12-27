@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { PORTAL_COOKIE } from "@/lib/auth/portal-session";
+const PORTAL_COOKIE = "sales_os_portal";
 
 const PUBLIC_PATHS = ["/login"];
 
@@ -11,12 +11,24 @@ function isPublicPath(pathname: string): boolean {
   return false;
 }
 
-function hasPortalCookie(request: NextRequest): boolean {
+async function hasPortalCookie(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get(PORTAL_COOKIE)?.value;
-  return Boolean(token && token.includes("."));
+  const secret = process.env.PORTAL_SESSION_SECRET?.trim() || process.env.GMAIL_SESSION_SECRET?.trim();
+  if (!token || !secret || secret.length < 32) return false;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) return false;
+    const [data, signature] = parts;
+    const decode = (value: string) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    if (!await crypto.subtle.verify("HMAC", key, decode(signature), new TextEncoder().encode(data))) return false;
+    const payload = JSON.parse(new TextDecoder().decode(decode(data)));
+    const issued = Date.parse(payload.loggedInAt);
+    return typeof payload.email === "string" && payload.email.length > 0 && Number.isFinite(issued) && issued <= Date.now() + 60_000 && Date.now() - issued <= 30 * 86400_000;
+  } catch { return false; }
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (isPublicPath(pathname)) {
@@ -26,12 +38,12 @@ export function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
-    /\.[a-zA-Z0-9]+$/.test(pathname)
+    (!pathname.startsWith("/api/") && /\.[a-zA-Z0-9]+$/.test(pathname))
   ) {
     return NextResponse.next();
   }
 
-  if (!hasPortalCookie(request)) {
+  if (!(await hasPortalCookie(request))) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

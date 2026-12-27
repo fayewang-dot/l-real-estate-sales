@@ -1,0 +1,185 @@
+const { test, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const Module = require('node:module');
+const ts = require('typescript');
+
+// Load the actual application TypeScript; only Next's request cookie context and
+// Google's external SDK are substituted. No network or real email is used.
+const originalLoad = Module._load;
+const originalResolve = Module._resolveFilename;
+const root = path.resolve(__dirname, '..');
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'lre-oauth-test-'));
+const users = ['faye', 'june', 'justin', 'assist'].map(name => ({
+  email: name + '@example.test', password: 'not-a-real-password', role: 'user'
+}));
+Object.assign(process.env, {
+  LISTINGS_DATA_DIR: data, PORTAL_SESSION_SECRET: 'test-only-portal-secret-0123456789abcdef',
+  GMAIL_SESSION_SECRET: 'test-only-gmail-secret-0123456789abcdef',
+  GOOGLE_CLIENT_ID: 'test-new-oauth-client', GOOGLE_CLIENT_SECRET: 'test-only-client-secret',
+  GOOGLE_REDIRECT_URI: 'https://example.test/api/auth/google/callback',
+  PORTAL_LOGIN_USERS_JSON: JSON.stringify(users),
+  GMAIL_USER: 'legacy@example.test', GMAIL_REFRESH_TOKEN: 'legacy-global-token',
+  GMAIL_APP_PASSWORD: 'legacy-fake-smtp'
+});
+let jar = new Map(), profile = {}, sent = [], exchanges = 0;
+const cookieContext = {
+  get: name => jar.has(name) ? { value: jar.get(name) } : undefined,
+  set: (name, value) => jar.set(name, value), delete: name => jar.delete(name)
+};
+class OAuth2 {
+  generateAuthUrl(opts) { return 'https://accounts.google.com/o/oauth2/auth?' + new URLSearchParams({ state: opts.state, login_hint: opts.login_hint }); }
+  async getToken() { exchanges++; return { tokens: { access_token: 'access-synthetic', refresh_token: 'refresh-synthetic', expiry_date: Date.now() + 600_000 } }; }
+  setCredentials() {}
+  async refreshAccessToken() { return { credentials: { access_token: 'fresh-access', expiry_date: Date.now()+600000 } }; }
+}
+Module._resolveFilename = function(id, ...args) {
+  return originalResolve.call(this, id.startsWith('@/') ? path.join(root, 'src', id.slice(2)) : id, ...args);
+};
+Module._load = function(id, ...args) {
+  if (id === 'next/headers') return { cookies: async () => cookieContext };
+  if (id === 'googleapis') return { google: { auth: { OAuth2 }, oauth2: () => ({ userinfo: { get: async () => ({ data: profile }) } }), gmail: () => ({ users: { messages: { send: async req => { sent.push(req); return { data: { id: 'fake-message' } }; } } } }) } };
+  return originalLoad.call(this, id, ...args);
+};
+require.extensions['.ts'] = (mod, file) => mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
+}).outputText, file);
+const portal = require('../src/lib/auth/portal-session.ts');
+const gmail = require('../src/lib/gmail/session.ts');
+const store = require('../src/lib/gmail/oauth-storage.ts');
+const oauth = require('../src/app/api/auth/google/route.ts');
+const cb = require('../src/app/api/auth/google/callback/route.ts');
+const send = require('../src/app/api/gmail/send/route.ts');
+const status = require('../src/app/api/gmail/status/route.ts');
+const disconnect = require('../src/app/api/auth/google/disconnect/route.ts');
+const smtp = require('../src/app/api/gmail/setup-smtp/route.ts');
+const middleware = require('../src/middleware.ts');
+const client = require('../src/lib/gmail/client.ts');
+async function login(i) { await portal.setPortalSession({ email: users[i].email, role: 'user', loggedInAt: new Date().toISOString() }); }
+async function start() { const res = await oauth.GET(); assert.equal(res.status, 307); return new URL(res.headers.get('location')).searchParams.get('state'); }
+function callback(state) { return cb.GET({ nextUrl: new URL('https://example.test/api/auth/google/callback?code=fake&state=' + state) }); }
+function token(i, extra={}) { return { access_token: 'access-' + i, refresh_token: 'refresh-' + i, email: users[i].email, client_id: process.env.GOOGLE_CLIENT_ID, ...extra }; }
+function request(body) { return { json: async () => body }; }
+const message = { to: ['recipient@example.test'], subject: 'Synthetic only', body: 'No actual send', reviewed: true };
+beforeEach(() => { jar = new Map(); profile = {}; sent = []; exchanges = 0; for (const u of users) store.clearVolumeOAuthForEmail(u.email); });
+after(() => { fs.rmSync(data, { recursive: true, force: true }); Module._load = originalLoad; Module._resolveFilename = originalResolve; });
+test('no portal session: OAuth, status, send, disconnect, SMTP all denied; global refresh token ignored', async () => {
+  assert.equal(await gmail.getGmailTokens(), null);
+  for (const res of [await oauth.GET(), await callback('fake'), await status.GET(), await send.POST(request(message)), await disconnect.POST(), await smtp.POST()]) assert.equal(res.status, 401);
+  assert.equal(sent.length, 0); assert.equal(exchanges, 0);
+});
+test('forged portal cookie rejected by actual session validator and middleware', async () => {
+  jar.set(portal.PORTAL_COOKIE, 'fake.fake');
+  assert.equal(await portal.getPortalSession(), null);
+  const res = await middleware.middleware({ nextUrl: new URL('https://example.test/api/gmail/status'), cookies: cookieContext });
+  assert.equal(res.status, 401);
+});
+test('signed but expired portal session rejected', async () => {
+  await portal.setPortalSession({ email: users[0].email, role: 'user', loggedInAt: new Date(Date.now()-31*86400000).toISOString() });
+  assert.equal(await portal.getPortalSession(), null);
+});
+test('signed but deleted/unknown employee rejected', async () => {
+  await portal.setPortalSession({ email: 'deleted@example.test', role: 'super_admin', loggedInAt: new Date().toISOString() });
+  assert.equal(await portal.getPortalSession(), null);
+});
+test('role is derived from existing employee record, not cookie role', async () => {
+  await portal.setPortalSession({ email: users[0].email, role: 'super_admin', loggedInAt: new Date().toISOString() });
+  assert.equal((await portal.getPortalSession()).role, 'user');
+});
+test('each of four distinct employees authorizes own verified Google mailbox and reads only own token', async () => {
+  for (let i=0;i<4;i++) {
+    await login(i);
+    const st = await start();
+    profile = { email: users[i].email.toUpperCase(), verified_email: true };
+    assert.match((await callback(st)).headers.get('location'), /connected=1/);
+    assert.equal((await gmail.getGmailTokens()).email, users[i].email);
+  }
+  for (let i=0;i<4;i++) { await login(i); assert.equal((await (await status.GET()).json()).email, users[i].email); }
+});
+test('different employee Google email cannot be bound or written', async () => {
+  await login(0); const st = await start(); profile = { email: users[1].email, verified_email: true };
+  assert.match((await callback(st)).headers.get('location'), /mailbox_mismatch/);
+  assert.equal(await gmail.getGmailTokens(), null);
+  await assert.rejects(gmail.setGmailTokens(token(1)), /mismatch/);
+  assert.equal(store.readVolumeOAuthForEmail(users[1].email), null);
+});
+test('unverified or missing Google email denied', async () => {
+  await login(0);
+  for (const p of [{ email: users[0].email, verified_email: false }, { verified_email: true }]) {
+    const st = await start(); profile = p;
+    assert.match((await callback(st)).headers.get('location'), /oauth_failed/);
+    assert.equal(await gmail.getGmailTokens(), null);
+  }
+});
+test('state tampering, replay and account switch rejected before token exchange', async () => {
+  await login(0); let st = await start();
+  assert.match((await callback(st+'x')).headers.get('location'), /invalid_state/);
+  assert.match((await callback(st)).headers.get('location'), /invalid_state/);
+  st = await start(); await login(1);
+  assert.match((await callback(st)).headers.get('location'), /invalid_state/);
+  assert.equal(exchanges, 0);
+});
+test('old client, old cookie, legacy file and environment credentials cannot be used', async () => {
+  await login(0);
+  fs.writeFileSync(path.join(data,'gmail-oauth.json'), JSON.stringify(token(0)));
+  jar.set(gmail.GMAIL_COOKIE, 'legacy-cookie-with-token');
+  assert.equal(await gmail.getGmailTokens(), null);
+  store.writeVolumeOAuthForEmail(users[0].email, token(0, { client_id: 'old-client' }));
+  assert.equal(await gmail.getGmailTokens(), null);
+  assert.equal((await send.POST(request(message))).status, 500); assert.equal(sent.length, 0);
+});
+test('cross-mailbox From denied; permitted mock send forces actual own From', async () => {
+  await login(0); await gmail.setGmailTokens(token(0));
+  assert.equal((await send.POST(request({...message, from: users[1].email}))).status, 403);
+  assert.equal(sent.length, 0);
+  assert.equal((await send.POST(request(message))).status, 200);
+  assert.equal(sent.length, 1);
+  assert.match(Buffer.from(sent[0].requestBody.raw,'base64url').toString(), /From: faye@example\.test/);
+  assert.equal(sent[0].userId, 'me');
+});
+test('header injection rejected even when called directly', async () => {
+  await assert.rejects(client.sendGmailMessage(token(0), {to:'recipient@example.test', subject:'Hi\r\nBcc: victim@example.test', body:'test'}), /Invalid mail header/);
+  assert.equal(sent.length, 0);
+});
+test('disconnect one employee does not disconnect another; no fallback', async () => {
+  await login(0); await gmail.setGmailTokens(token(0));
+  await login(1); await gmail.setGmailTokens(token(1));
+  await disconnect.POST(); assert.equal(await gmail.getGmailTokens(), null);
+  await login(0); assert.equal((await gmail.getGmailTokens()).email, users[0].email);
+});
+test('storage encrypted, per-email authenticated ciphertext and tampering rejected', async () => {
+  await login(0); await gmail.setGmailTokens(token(0));
+  const dir = path.join(data,'gmail-accounts-v2');
+  const file = email => path.join(dir,crypto.createHash('sha256').update(email).digest('hex')+'.json');
+  const raw = fs.readFileSync(file(users[0].email),'utf8');
+  assert.ok(!raw.includes('refresh-0')); assert.ok(!raw.includes(users[0].email));
+  fs.writeFileSync(file(users[1].email), raw);
+  assert.equal(store.readVolumeOAuthForEmail(users[1].email), null);
+  fs.writeFileSync(file(users[0].email), raw.replace(/"tag":"./, '"tag":"z'));
+  assert.equal(await gmail.getGmailTokens(), null);
+});
+test('shared SMTP settings cannot be changed by an authenticated employee', async () => {
+  await login(0);
+  assert.equal((await smtp.POST()).status, 405);
+  assert.equal((await smtp.DELETE()).status, 405);
+  assert.equal(await gmail.getGmailTokens(), null);
+});
+test('logout removes OAuth state and legacy browser token', async () => {
+  await login(0); const st = await start(); jar.set(gmail.GMAIL_COOKIE, 'legacy');
+  await portal.clearPortalSession();
+  assert.equal(jar.has(gmail.OAUTH_STATE_COOKIE), false);
+  assert.equal(jar.has(gmail.GMAIL_COOKIE), false);
+  assert.equal((await callback(st)).status, 401);
+});
+test('provider-side check verifies own email without sending', async () => {
+  const check = require('../src/app/api/gmail/test/route.ts');
+  await login(0); await gmail.setGmailTokens(token(0));
+  profile = { email: users[0].email, verified_email: true };
+  assert.equal((await (await check.GET()).json()).canSend, true);
+  profile = { email: users[1].email, verified_email: true };
+  assert.equal((await (await check.GET()).json()).canSend, false);
+  assert.equal(sent.length, 0);
+});
