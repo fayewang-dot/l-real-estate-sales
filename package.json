@@ -6,12 +6,13 @@
     "dev": "next dev",
     "dev:clean": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\" && next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/restore-migration.cjs && next start",
     "lint": "next lint",
     "test:extract": "npx tsx scripts/test-pdf-extract.mjs",
     "test:offer-extract": "npx tsx scripts/test-offer-extract.mjs",
     "test:oauth-isolation": "node --test tests/oauth-isolation.test.cjs",
-    "test:gmail": "node scripts/test-gmail-smtp.mjs"
+    "test:gmail": "node scripts/test-gmail-smtp.mjs",
+    "test:migration": "node --test tests/restore-migration.test.cjs"
   },
   "dependencies": {
     "googleapis": "^144.0.0",
