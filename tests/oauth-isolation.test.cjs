@@ -14,7 +14,7 @@ const originalResolve = Module._resolveFilename;
 const root = path.resolve(__dirname, '..');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'lre-oauth-test-'));
 const users = ['faye', 'june', 'justin', 'assist'].map(name => ({
-  email: name + '@example.test', password: 'not-a-real-password', role: 'user'
+  email: 'test-' + name + '@lreproperty.com.au', password: 'not-a-real-password', role: 'user'
 }));
 Object.assign(process.env, {
   LISTINGS_DATA_DIR: data, PORTAL_SESSION_SECRET: 'test-only-portal-secret-0123456789abcdef',
@@ -33,7 +33,7 @@ const cookieContext = {
 class OAuth2 {
   generateAuthUrl(opts) { return 'https://accounts.google.com/o/oauth2/auth?' + new URLSearchParams({ state: opts.state, login_hint: opts.login_hint }); }
   async getToken() { exchanges++; return { tokens: { access_token: 'access-synthetic', refresh_token: 'refresh-synthetic', expiry_date: Date.now() + 600_000 } }; }
-  setCredentials() {}
+  setCredentials(credentials) { this.credentials = credentials; }
   async refreshAccessToken() { return { credentials: { access_token: 'fresh-access', expiry_date: Date.now()+600000 } }; }
 }
 Module._resolveFilename = function(id, ...args) {
@@ -41,7 +41,7 @@ Module._resolveFilename = function(id, ...args) {
 };
 Module._load = function(id, ...args) {
   if (id === 'next/headers') return { cookies: async () => cookieContext };
-  if (id === 'googleapis') return { google: { auth: { OAuth2 }, oauth2: () => ({ userinfo: { get: async () => ({ data: profile }) } }), gmail: () => ({ users: { messages: { send: async req => { sent.push(req); return { data: { id: 'fake-message' } }; } } } }) } };
+  if (id === 'googleapis') return { google: { auth: { OAuth2 }, oauth2: () => ({ userinfo: { get: async () => ({ data: profile }) } }), gmail: ({auth}) => ({ users: { messages: { send: async req => { sent.push({...req, authAccessToken:auth.credentials.access_token}); return { data: { id: 'fake-message' } }; } } } }) } };
   return originalLoad.call(this, id, ...args);
 };
 require.extensions['.ts'] = (mod, file) => mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -62,7 +62,7 @@ async function login(i) { await portal.setPortalSession({ email: users[i].email,
 async function start() { const res = await oauth.GET(); assert.equal(res.status, 307); return new URL(res.headers.get('location')).searchParams.get('state'); }
 function callback(state) { return cb.GET({ nextUrl: new URL('https://example.test/api/auth/google/callback?code=fake&state=' + state) }); }
 function token(i, extra={}) { return { access_token: 'access-' + i, refresh_token: 'refresh-' + i, email: users[i].email, client_id: process.env.GOOGLE_CLIENT_ID, ...extra }; }
-function request(body) { return { json: async () => body }; }
+function request(body, origin="https://example.test") { return { json: async () => body, headers:new Headers({origin}), nextUrl:new URL("https://example.test/api/gmail/send") }; }
 const message = { to: ['recipient@example.test'], subject: 'Synthetic only', body: 'No actual send', reviewed: true };
 beforeEach(() => { jar = new Map(); profile = {}; sent = []; exchanges = 0; for (const u of users) store.clearVolumeOAuthForEmail(u.email); });
 after(() => { fs.rmSync(data, { recursive: true, force: true }); Module._load = originalLoad; Module._resolveFilename = originalResolve; });
@@ -129,7 +129,7 @@ test('old client, old cookie, legacy file and environment credentials cannot be 
   assert.equal(await gmail.getGmailTokens(), null);
   store.writeVolumeOAuthForEmail(users[0].email, token(0, { client_id: 'old-client' }));
   assert.equal(await gmail.getGmailTokens(), null);
-  assert.equal((await send.POST(request(message))).status, 500); assert.equal(sent.length, 0);
+  assert.equal((await send.POST(request(message))).status, 403); assert.equal(sent.length, 0);
 });
 test('cross-mailbox From denied; permitted mock send forces actual own From', async () => {
   await login(0); await gmail.setGmailTokens(token(0));
@@ -137,7 +137,7 @@ test('cross-mailbox From denied; permitted mock send forces actual own From', as
   assert.equal(sent.length, 0);
   assert.equal((await send.POST(request(message))).status, 200);
   assert.equal(sent.length, 1);
-  assert.match(Buffer.from(sent[0].requestBody.raw,'base64url').toString(), /From: faye@example\.test/);
+  assert.match(Buffer.from(sent[0].requestBody.raw,'base64url').toString(), /From: test-faye@lreproperty\.com\.au/);
   assert.equal(sent[0].userId, 'me');
 });
 test('header injection rejected even when called directly', async () => {
@@ -182,4 +182,72 @@ test('provider-side check verifies own email without sending', async () => {
   profile = { email: users[1].email, verified_email: true };
   assert.equal((await (await check.GET()).json()).canSend, false);
   assert.equal(sent.length, 0);
+});
+
+const team = require('../src/app/api/gmail/team-send/route.ts');
+function teamRequest(body, origin='https://example.test') { return {json: async()=>body, headers:new Headers({origin}), nextUrl:new URL('https://example.test/api/gmail/team-send')}; }
+test('team sharing requires authenticated owner, connected mailbox and same origin', async () => {
+  assert.equal((await team.POST(teamRequest({enabled:true}))).status,401);
+  await login(0); assert.equal((await team.POST(teamRequest({enabled:true}))).status,403);
+  await gmail.setGmailTokens(token(0));
+  assert.equal((await team.POST(teamRequest({enabled:true},'https://evil.example.test'))).status,403);
+  assert.equal((await team.POST(teamRequest({enabled:true,email:users[1].email}))).status,400);
+  assert.equal((await team.POST(teamRequest({enabled:true}))).status,200);
+  assert.equal((await gmail.getGmailTokens()).team_send_enabled,true);
+});
+test('four independently authorized mailboxes may send from every consenting employee; exact selected token and audit', async () => {
+  for (let i=0;i<4;i++) { await login(i); await gmail.setGmailTokens(token(i)); assert.equal((await team.POST(teamRequest({enabled:true}))).status,200); }
+  for (let i=0;i<4;i++) {
+    await login(i);
+    const s=await (await status.GET()).json();
+    assert.deepEqual(new Set(s.senders), new Set(users.map(u=>u.email)));
+    assert.ok(!JSON.stringify(s).includes('refresh-'));
+    for (let j=0;j<4;j++) {
+      const res=await send.POST(request({...message,from:users[j].email}));
+      assert.equal(res.status,200);
+      const result=await res.json(); assert.equal(result.actor,users[i].email); assert.equal(result.sender,users[j].email);
+      assert.ok(Buffer.from(sent.at(-1).requestBody.raw,'base64url').toString().includes('From: '+users[j].email+'\r\n'));
+      assert.equal(sent.at(-1).authAccessToken,'access-'+j);
+    }
+  }
+  assert.equal(sent.length,16);
+  const lines=fs.readFileSync(path.join(data,'gmail-send-audit.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  const events=lines.filter(x=>x.status==='sent');
+  assert.ok(events.some(x=>x.actor===users[0].email && x.sender===users[3].email));
+  assert.ok(!JSON.stringify(lines).includes('refresh-'));
+});
+test('unshared, revoked, disconnected, external or unknown senders denied; no fallback', async () => {
+  await login(1); await gmail.setGmailTokens(token(1));
+  await login(0); assert.equal((await send.POST(request({...message,from:users[1].email}))).status,403);
+  await login(1); await team.POST(teamRequest({enabled:true})); await login(0);
+  assert.equal((await send.POST(request({...message,from:users[1].email}))).status,200);
+  await login(1); await team.POST(teamRequest({enabled:false})); await login(0);
+  assert.equal((await send.POST(request({...message,from:users[1].email}))).status,403);
+  await login(1); await team.POST(teamRequest({enabled:true})); await disconnect.POST(); await login(0);
+  assert.equal((await send.POST(request({...message,from:users[1].email}))).status,403);
+  assert.equal((await send.POST(request({...message,from:'external@example.test'}))).status,403);
+  assert.equal((await send.POST(request({...message,from:'unknown@lreproperty.com.au'}))).status,403);
+  assert.equal((await send.POST(request(message))).status,403);
+  assert.equal(sent.length,1);
+});
+test('reconnecting a mailbox resets team authorization', async () => {
+  await login(1); await gmail.setGmailTokens(token(1));
+  await team.POST(teamRequest({enabled:true})); await gmail.setGmailTokens(token(1));
+  await login(0); assert.equal((await send.POST(request({...message,from:users[1].email}))).status,403);
+});
+
+test('cross-origin requests and invalid JSON types cannot trigger a send', async () => {
+  await login(0); await gmail.setGmailTokens(token(0));
+  assert.equal((await send.POST(request(message,'https://evil.example.test'))).status,403);
+  assert.equal((await send.POST(request({...message,from:{email:users[0].email}}))).status,400);
+  assert.equal((await send.POST(request({...message,to:[123]}))).status,400);
+  assert.equal(sent.length,0);
+});
+test('audit storage failure prevents sending even with authorized token', async () => {
+  await login(0); await gmail.setGmailTokens(token(0));
+  const file=path.join(data,'gmail-send-audit.jsonl');
+  if(fs.existsSync(file)) fs.unlinkSync(file);
+  fs.mkdirSync(file);
+  try { assert.equal((await send.POST(request(message))).status,500); assert.equal(sent.length,0); }
+  finally {fs.rmdirSync(file);}
 });

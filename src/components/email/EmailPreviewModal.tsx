@@ -5,6 +5,7 @@ export function EmailPreviewModal({
   onClose,
   onConfirmSend,
   subject,
+  sender,
   recipients,
   body,
   sending,
@@ -14,6 +15,7 @@ export function EmailPreviewModal({
   onClose: () => void;
   onConfirmSend?: () => void;
   subject: string;
+  sender?: string;
   recipients: string[];
   body: string;
   sending?: boolean;
@@ -44,6 +46,7 @@ export function EmailPreviewModal({
         </div>
 
         <div className="space-y-3 overflow-y-auto px-4 py-4 sm:px-5">
+          {sender && <div><p className="text-xs font-medium uppercase text-slate-500">From</p><p className="mt-1 text-sm text-slate-800">{sender}</p></div>}
           <div>
             <p className="text-xs font-medium uppercase text-slate-500">To</p>
             <ul className="mt-1 text-sm text-slate-800">

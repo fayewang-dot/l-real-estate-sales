@@ -1,26 +1,29 @@
 import { getGoogleOAuthConfig } from "./config";
 import { sendGmailMessage } from "./client";
-import { getGmailTokens, sameEmail } from "./session";
+import { resolveAuthorizedSender } from "./team-send";
+import { auditSend, newAuditId } from "./send-audit";
 
-/** Workflow messages use only the authenticated employee's verified Gmail mailbox. */
+/** Explicitly authorized sender; OAuth token never leaves the server. */
 export async function sendWorkflowEmail(options: {
-  to: string | string[];
-  subject: string;
-  body: string;
-  from?: string;
-  cc?: string | string[];
-  bcc?: string | string[];
-}): Promise<{ messageId?: string; mode: "smtp" | "oauth" }> {
-  const tokens = await getGmailTokens();
-  if (!tokens?.email) throw new Error("Connect your own Gmail mailbox in Settings first");
-  if (options.from && !sameEmail(options.from, tokens.email)) throw new Error("Sender must match connected mailbox");
-  const result = await sendGmailMessage(tokens, {
-    ...options,
-    to: Array.isArray(options.to) ? options.to.join(", ") : options.to,
-    from: tokens.email,
-  });
-  // Do not re-persist tokens after a send: a concurrent disconnect must stay disconnected.
-  return { messageId: result.messageId, mode: "oauth" };
+  to: string | string[]; subject: string; body: string; from?: string;
+  cc?: string | string[]; bcc?: string | string[];
+}): Promise<{ messageId?: string; mode: "smtp" | "oauth"; sender: string; actor: string }> {
+  const { actor, sender, tokens } = await resolveAuthorizedSender(options.from);
+  const id = newAuditId();
+  // Fail closed before Gmail if we cannot record who requested the send.
+  auditSend({ id, actor, sender, status: "attempt" });
+  let result;
+  try {
+    result = await sendGmailMessage(tokens, {
+      ...options, to: Array.isArray(options.to) ? options.to.join(", ") : options.to, from: sender,
+    });
+  } catch (error) {
+    try { auditSend({ id, actor, sender, status: "failed" }); } catch { console.error("Gmail audit write failed"); }
+    throw error;
+  }
+  // Avoid an accidental duplicate send if only the post-send log fails.
+  try { auditSend({ id, actor, sender, status: "sent", messageId: result.messageId }); } catch { console.error("Gmail audit write failed after send"); }
+  return { messageId: result.messageId, mode: "oauth", sender, actor };
 }
 export const sendAdvertisingEmail = sendWorkflowEmail;
 export function getActiveSendMode(): "smtp" | "oauth" | "none" {

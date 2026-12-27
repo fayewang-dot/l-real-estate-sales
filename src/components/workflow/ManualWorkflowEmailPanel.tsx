@@ -16,6 +16,7 @@ import type { ManualEmailStageConfig } from "./manual-email-config";
 import { prefillSentTo } from "./manual-email-config";
 
 interface GmailStatus {
+  senders?: string[];
   configured: boolean;
   connected: boolean;
   canSend?: boolean;
@@ -124,7 +125,7 @@ export function ManualWorkflowEmailPanel({
       const res = await fetch("/api/gmail/status");
       const status = await res.json();
       setGmail(status);
-      if (status.email) setFrom((current) => current || status.email);
+      setFrom((current) => status.senders?.includes(current) ? current : (status.email || ""));
     } catch {
       setGmail({ configured: false, connected: false, email: null });
     }
@@ -159,7 +160,7 @@ export function ManualWorkflowEmailPanel({
   };
 
   const sendViaGmail = async () => {
-    if (!reviewed || !hasValidRecipients || sending) return;
+    if (!reviewed || !hasValidRecipients || sending || !gmail?.senders?.includes(from)) return;
 
     if (!draft.subject.trim() || !draft.bodyPlain.trim()) {
       setSendResult({
@@ -248,7 +249,7 @@ export function ManualWorkflowEmailPanel({
   const canSendEmail =
     reviewed &&
     hasValidRecipients &&
-    (gmail?.canSend ?? gmail?.connected) &&
+    (gmail?.canSend ?? gmail?.connected) && Boolean(gmail?.senders?.includes(from)) &&
     !sending &&
     Boolean(draft.subject.trim() && draft.bodyPlain.trim());
 
@@ -318,7 +319,7 @@ export function ManualWorkflowEmailPanel({
 
             <div>
               <label className="label">From</label>
-              <input className="input text-sm" placeholder="sender@example.com" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <select className="input text-sm" value={from} onChange={(e) => { setFrom(e.target.value); setReviewed(false); }}><option value="">Select authorized sender</option>{(gmail?.senders ?? []).map(email => <option key={email} value={email}>{email}</option>)}</select>
               <label className="label mt-2">CC</label>
               <input className="input text-sm" placeholder="cc@example.com, another@example.com" value={cc} onChange={(e) => setCc(e.target.value)} />
               <label className="label mt-2">BCC</label>
@@ -454,7 +455,7 @@ export function ManualWorkflowEmailPanel({
         )}
       </div>
 
-      <EmailPreviewModal
+      <EmailPreviewModal sender={from}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}

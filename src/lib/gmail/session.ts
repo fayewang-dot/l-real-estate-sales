@@ -6,7 +6,7 @@ import { clearVolumeOAuthForEmail, readVolumeOAuthForEmail, writeVolumeOAuthForE
 
 export const GMAIL_COOKIE = "sales_os_gmail";
 export const OAUTH_STATE_COOKIE = "sales_os_oauth_state";
-export interface GmailTokens { access_token: string; refresh_token?: string; expiry_date?: number; email?: string; client_id?: string; }
+export interface GmailTokens { access_token: string; refresh_token?: string; expiry_date?: number; email?: string; client_id?: string; team_send_enabled?: boolean; }
 
 export function sameEmail(a: string | undefined, b: string | undefined): boolean {
   return typeof a === "string" && typeof b === "string" && a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -39,7 +39,7 @@ export async function setGmailTokens(tokens: GmailTokens): Promise<void> {
   if (!session || !clientId || !sameEmail(tokens.email, session.email) || tokens.client_id !== clientId || !tokens.refresh_token) {
     throw new Error("Mailbox identity mismatch or invalid authorization");
   }
-  writeVolumeOAuthForEmail(session.email, { ...tokens, email: session.email });
+  writeVolumeOAuthForEmail(session.email, { ...tokens, email: session.email, team_send_enabled: false });
   (await cookies()).delete(GMAIL_COOKIE);
 }
 

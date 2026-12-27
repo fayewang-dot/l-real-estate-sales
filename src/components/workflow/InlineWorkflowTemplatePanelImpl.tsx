@@ -22,7 +22,7 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate }:
   const [cc, setCc] = useState("");
   const [bcc, setBcc] = useState("");
   const [reviewed, setReviewed] = useState(false);
-  const [gmail, setGmail] = useState<{ canSend?: boolean; connected?: boolean; email?: string | null } | null>(null);
+  const [gmail, setGmail] = useState<{ canSend?: boolean; connected?: boolean; email?: string | null; senders?: string[] } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate }:
   }, [stage.id]);
   useEffect(() => {
     if (!expanded) return;
-    fetch("/api/gmail/status").then((res) => res.json()).then((status) => { setGmail(status); if (status.email) setFrom((current) => current || status.email); }).catch(() => setGmail({ connected: false }));
+    fetch("/api/gmail/status").then((res) => res.json()).then((status) => { setGmail(status); setFrom((current) => status.senders?.includes(current) ? current : (status.email || "")); }).catch(() => setGmail({ connected: false }));
   }, [expanded]);
 
   const draft = useMemo(() => buildEmailDraft(template, placeholdersFromListing(listing)), [template, listing]);
@@ -41,7 +41,7 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate }:
   const ccRecipients = parse(cc);
   const bccRecipients = parse(bcc);
   const invalid = [...recipients, ...ccRecipients, ...bccRecipients, ...(from.trim() ? [from.trim()] : [])].filter((email) => !isValidEmail(email));
-  const canSend = reviewed && recipients.length > 0 && invalid.length === 0 && Boolean(gmail?.canSend ?? gmail?.connected) && !sending && Boolean(draft.subject.trim() && draft.bodyPlain.trim());
+  const canSend = reviewed && recipients.length > 0 && invalid.length === 0 && Boolean(gmail?.canSend ?? gmail?.connected) && Boolean(gmail?.senders?.includes(from)) && !sending && Boolean(draft.subject.trim() && draft.bodyPlain.trim());
 
   function saveTemplate() {
     const next = { ...template, name: template.name.trim() || stage.label + " template", updatedAt: new Date().toISOString() };
@@ -71,13 +71,13 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate }:
       {expanded && <div className="space-y-3 border-t border-slate-200 px-3 pb-3 pt-3">
         <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary text-xs py-1.5 px-3" onClick={() => setEditing(!editing)}>{editing ? "Close editor" : "Edit template here"}</button><button type="button" className="btn-primary text-xs py-1.5 px-3" onClick={saveTemplate}>Save template</button></div>
         {editing && <div className="space-y-2 rounded-lg border border-surface-border bg-white p-3"><input className="input text-sm" placeholder="Template name" value={template.name} onChange={(event) => setTemplate({ ...template, name: event.target.value })} /><input className="input text-sm" placeholder="Subject" value={template.subjectEn} onChange={(event) => setTemplate({ ...template, subjectEn: event.target.value })} /><textarea className="input min-h-[150px] text-sm" placeholder="Email body" value={template.bodyEn} onChange={(event) => setTemplate({ ...template, bodyEn: event.target.value })} /></div>}
-        <div><label className="label">From</label><input className="input text-sm" placeholder="sender@example.com" value={from} onChange={(event) => setFrom(event.target.value)} /><label className="label mt-2">To</label><input className="input text-sm" placeholder="recipient@example.com" value={to} onChange={(event) => setTo(event.target.value)} /><label className="label mt-2">CC</label><input className="input text-sm" placeholder="cc@example.com" value={cc} onChange={(event) => setCc(event.target.value)} /><label className="label mt-2">BCC</label><input className="input text-sm" placeholder="bcc@example.com" value={bcc} onChange={(event) => setBcc(event.target.value)} />{invalid.length > 0 && <p className="mt-1 text-xs text-red-600">Invalid: {invalid.join(", ")}</p>}</div>
+        <div><label className="label">From</label><select className="input text-sm" value={from} onChange={(event) => { setFrom(event.target.value); setReviewed(false); }}><option value="">Select authorized sender</option>{(gmail?.senders ?? []).map(email => <option key={email} value={email}>{email}</option>)}</select><label className="label mt-2">To</label><input className="input text-sm" placeholder="recipient@example.com" value={to} onChange={(event) => setTo(event.target.value)} /><label className="label mt-2">CC</label><input className="input text-sm" placeholder="cc@example.com" value={cc} onChange={(event) => setCc(event.target.value)} /><label className="label mt-2">BCC</label><input className="input text-sm" placeholder="bcc@example.com" value={bcc} onChange={(event) => setBcc(event.target.value)} />{invalid.length > 0 && <p className="mt-1 text-xs text-red-600">Invalid: {invalid.join(", ")}</p>}</div>
         <div><label className="label">Preview</label><p className="rounded-lg border border-surface-border bg-white px-3 py-2 text-sm">{draft.subject || "Subject not set"}</p><pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border border-surface-border bg-white p-3 text-xs">{draft.bodyPlain || "Email body not set"}</pre></div>
         <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary text-xs py-1.5 px-3" disabled={!reviewed} onClick={() => setPreviewOpen(true)}>Preview</button><button type="button" className="btn-primary text-xs py-1.5 px-3" disabled={!canSend} onClick={() => setPreviewOpen(true)}>Send via Gmail</button></div>
         <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-700"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} /><span>I have reviewed this email before sending</span></label>
         {gmail && !(gmail.canSend ?? gmail.connected) && <p className="text-xs text-red-600">Connect Gmail in Settings before sending.</p>}{result && <p className="text-xs text-green-700">{result}</p>}
       </div>}
     </div>
-    <EmailPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} onConfirmSend={send} subject={draft.subject} recipients={recipients} body={draft.bodyPlain} sending={sending} confirmLabel="Confirm & send via Gmail" />
+    <EmailPreviewModal sender={from} open={previewOpen} onClose={() => setPreviewOpen(false)} onConfirmSend={send} subject={draft.subject} recipients={recipients} body={draft.bodyPlain} sending={sending} confirmLabel="Confirm & send via Gmail" />
   </>;
 }
