@@ -404,13 +404,14 @@ const signatureStore = require('../src/lib/signature/storage.ts');
 const signatureFormat = require('../src/lib/signature/format.ts');
 test('signature settings require active identity and same origin, reject attempts to edit email or another employee', async () => {
   configUsers.savePortalCredentials(users);
-  const fields={name:'Synthetic Staff',phone:'000 123 456',signOff:'Kind regards,'};
+  const fields={name:'Synthetic Staff',phone:'000 123 456',signOff:'Kind regards,',showLogo:false};
   assert.equal((await signatureApi.GET()).status,401);
   assert.equal((await signatureApi.PUT(request(fields))).status,401);
   await login(0);
   assert.equal((await signatureApi.PUT(request(fields,'https://evil.test'))).status,403);
   assert.equal((await signatureApi.PUT(request({...fields,email:users[1].email}))).status,400);
   assert.equal((await signatureApi.PUT(request({...fields,name:'Bad\nName'}))).status,400);
+  assert.equal((await signatureApi.PUT(request({...fields,showLogo:'true'}))).status,400);
   assert.equal((await signatureApi.PUT(request(fields))).status,200);
   assert.deepEqual((await (await signatureApi.GET()).json()).signature,{email:users[0].email,...fields});
   await login(1);
@@ -418,10 +419,10 @@ test('signature settings require active identity and same origin, reject attempt
   assert.equal(signatureStore.readSignature(users[0].email).name,fields.name);
 });
 
-test('four-by-four signature matches authorized selected sender in actual mocked Gmail MIME, inline logo and BCC included', async () => {
+test('four-by-four signature matches authorized selected sender in actual mocked Gmail MIME, optional inline logo and BCC included', async () => {
   for(let i=0;i<4;i++){
     await login(i);
-    const fields={name:'Synthetic Sender '+i,phone:'000 555 000'+i,signOff:'Kind regards,'};
+    const fields={name:'Synthetic Sender '+i,phone:'000 555 000'+i,signOff:'Kind regards,',showLogo:i%2===1};
     await signatureApi.PUT(request(fields));
     await gmail.setGmailTokens(token(i));
     await team.POST(teamRequest({enabled:true}));
@@ -436,8 +437,11 @@ test('four-by-four signature matches authorized selected sender in actual mocked
       assert.equal(res.status,200);
       const raw=Buffer.from(sent.at(-1).requestBody.raw,'base64url').toString();
       assert.match(raw,/Content-Type: multipart\/alternative/);
-      assert.match(raw,/Content-ID: <lre-email-signature-logo>/);
-      assert.match(raw,/Content-Type: image\/png/);
+      assert.equal(view.signatures[from].showLogo,j%2===1);
+      assert.equal(/Content-ID: <lre-email-signature-logo>/.test(raw),j%2===1);
+      assert.equal(/Content-Type: image\/png/.test(raw),j%2===1);
+      assert.ok(!raw.includes('L Real Estate\r\n'));
+      assert.ok(!raw.includes('<br>L Real Estate'));
       assert.ok(raw.includes('From: '+from+'\r\n'));
       assert.ok(raw.includes('Bcc: bcc@example.test\r\n'));
       assert.ok(raw.includes('Synthetic Sender '+j));
@@ -456,7 +460,7 @@ test('signature preview revision invalidated by owner edit and unauthorized send
   await login(0); const view=await (await status.GET()).json();
   assert.ok(view.signatures[users[1].email]);
   assert.ok(!view.signatures[users[2].email]);
-  await login(1); await signatureApi.PUT(request({name:'Changed',phone:'000',signOff:'Regards,'}));
+  await login(1); const {email:_, ...senderFields}=view.signatures[users[1].email]; assert.equal((await signatureApi.PUT(request({...senderFields,showLogo:!senderFields.showLogo}))).status,200);
   await login(0);
   assert.equal((await send.POST(request({...message,from:users[1].email,signatureVersion:view.signatureVersions[users[1].email]}))).status,409);
   assert.equal(sent.length,0);
@@ -466,18 +470,48 @@ test('legacy bilingual signoffs are removed; HTML stays escaped; unrelated body 
   const legacy='Hello\n\nKind Regards,\n\nFaye Wang\nSales Consultant\nL Real Estate\n\n---\n\n你好\n\n此致\n王菲（Faye Wang）\nL Real Estate';
   assert.equal(signatureFormat.stripLegacySignature(legacy),'Hello\n\n---\n\n你好');
   assert.equal(signatureFormat.stripLegacySignature('Faye Wang called the vendor.'),'Faye Wang called the vendor.');
-  const html=signatureFormat.signatureHtml('<script>alert(1)</script>',{email:'test@example.test',name:'<img>',phone:'',signOff:'Regards,'},'test-cid');
+  const html=signatureFormat.signatureHtml('<script>alert(1)</script>',{email:'test@example.test',name:'<img>',phone:'',signOff:'Regards,',showLogo:false},'test-cid');
   assert.ok(html.includes('&lt;script&gt;')); assert.ok(html.includes('&lt;img&gt;'));
   assert.ok(!html.includes('<script>'));
 });
 
 test('signature domain branding capitalizes only L, preserving mailbox identity and other domains',()=>{
   const email='test-faye@lreproperty.com.au';
-  const sig={email,name:'Synthetic',phone:'',signOff:'Regards,'};
+  const sig={email,name:'Synthetic',phone:'',signOff:'Regards,',showLogo:false};
   assert.equal(signatureFormat.signatureDisplayEmail(email),'test-faye@Lreproperty.com.au');
   assert.equal(signatureFormat.signatureDisplayEmail('Test@LREPROPERTY.COM.AU'),'Test@Lreproperty.com.au');
   assert.equal(signatureFormat.signatureDisplayEmail('someone@example.test'),'someone@example.test');
   assert.ok(signatureFormat.signatureText(sig).includes('test-faye@Lreproperty.com.au'));
   assert.ok(signatureFormat.signatureHtml('Hello',sig,'test-cid').includes('test-faye@Lreproperty.com.au'));
   assert.equal(sig.email,email);
+});
+
+test('four existing production account defaults omit company information and extra logo',()=>{
+  for (const [name,expected] of [['faye','Faye Wang'],['june','June'],['justin','Justin'],['assist','Assist']]) {
+    const email=name+'@lreproperty.com.au';
+    const sig=signatureStore.readSignature(email);
+    assert.equal(sig.name,expected);
+    assert.equal(sig.showLogo,false);
+    assert.equal(signatureFormat.signatureText(sig),'Kind regards,\n'+expected+'\n'+name+'@Lreproperty.com.au');
+    assert.ok(!signatureFormat.signatureHtml('Hello',sig,'test-cid').includes('<img'));
+  }
+});
+
+test('legacy saved profiles preserve personal details, omit duplicate office phone and default logo off',()=>{
+  const email='legacy-profile@example.test';
+  const file=path.join(data,'email-signatures',crypto.createHash('sha256').update(email).digest('hex')+'.json');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const legacy={name:'Existing Name',phone:'0412 345 678',signOff:'Best wishes,'};
+  fs.writeFileSync(file,JSON.stringify(legacy));
+  assert.deepEqual(signatureStore.readSignature(email),{email,...legacy,showLogo:false});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),legacy);
+  for(const phone of ['03 9077 9775','(03) 9077-9775','+61 3 9077 9775']){
+    fs.writeFileSync(file,JSON.stringify({...legacy,phone}));
+    assert.equal(signatureStore.readSignature(email).phone,'');
+  }
+  const sig=signatureStore.writeSignature(email,{...legacy,showLogo:true});
+  assert.equal(signatureStore.readSignature(email).showLogo,true);
+  assert.ok(signatureFormat.signatureHtml('Hello',sig,'test-cid').includes('cid:test-cid'));
+  assert.equal(signatureStore.writeSignature(email,{...legacy,showLogo:false}).showLogo,false);
+  assert.equal(signatureStore.readSignature(email).showLogo,false);
 });

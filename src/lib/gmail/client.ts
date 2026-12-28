@@ -102,7 +102,7 @@ export async function sendGmailMessage(
     from: stored.email, to: options.to, cc: options.cc, bcc: options.bcc, subject: options.subject,
     text: stripLegacySignature(options.body)+"\n\n"+signatureText(signature),
     html: signatureHtml(options.body,signature,cid),
-    attachments: [{filename:"lre-logo.png",path:path.join(process.cwd(),"public","logo","email-signature.png"),cid,contentType:"image/png"}],
+    attachments: signature.showLogo ? [{filename:"lre-logo.png",path:path.join(process.cwd(),"public","logo","email-signature.png"),cid,contentType:"image/png"}] : [],
     }).compile();
     node.keepBcc = true; // Gmail API needs envelope recipients in the raw MIME.
     return (await node.build()).toString("utf8");
