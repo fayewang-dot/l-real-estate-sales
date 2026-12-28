@@ -89,6 +89,8 @@ export interface Listing {
   accountantDepositReceiptEmailNotes: string;
   /** Per-listing extra text that can be appended to any workflow email. */
   workflowEmailAdditionalContent?: Record<string, string>;
+  /** Rendered body customized for this listing and individual workflow email. */
+  workflowEmailBodyOverrides?: Record<string, string>;
   /** High-level sale lifecycle for dashboard filtering */
   lifecycleStatus: ListingLifecycleStatus;
   /** When true, lifecycleStatus is not auto-updated from workflow */

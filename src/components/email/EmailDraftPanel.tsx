@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EmailTemplate, Listing } from "@/types/listing";
+import { WorkflowEmailBodyEditor, useWorkflowEmailBody } from "@/components/email/WorkflowEmailBodyEditor";
+import { composeEmailBody } from "@/lib/workflow-email-body";
 import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
 import { createAuditEntry } from "@/lib/listing-factory";
 import { listingRepo } from "@/lib/storage";
@@ -33,11 +35,13 @@ interface GmailStatus {
 export function EmailDraftPanel({
   listing,
   onListingUpdate,
+  onEmailBodySaved,
   embedded = false,
   emailKind = "ad-fee",
 }: {
   listing: Listing;
   onListingUpdate?: (listing: Listing) => void;
+  onEmailBodySaved?: (listing: Listing, emailKey: string) => void;
   embedded?: boolean;
   emailKind?: "ad-fee";
 }) {
@@ -83,14 +87,11 @@ export function EmailDraftPanel({
     [listing]
   );
 
-  const draft = useMemo(() => {
-    const base = buildEmailDraft(template, placeholders);
-    if (!additionalContent.trim()) return base;
-    return {
-      ...base,
-      bodyPlain: `${base.bodyPlain}\n\n${additionalContent.trim()}`,
-    };
-  }, [template, placeholders, additionalContent]);
+  const templateEmail = useMemo(() => buildEmailDraft(template, placeholders), [template, placeholders]);
+  const bodyEditor = useWorkflowEmailBody(listing, emailKind, templateEmail.bodyPlain, onEmailBodySaved);
+  const draft = { ...templateEmail, bodyPlain: composeEmailBody(templateEmail.bodyPlain, bodyEditor.body, additionalContent) };
+  useEffect(() => { setReviewed(false); }, [draft.subject, draft.bodyPlain, additionalTo, listing.vendorEmail, from, cc, bcc]);
+
 
   const recipients = useMemo(
     () => parseRecipientList(listing.vendorEmail, additionalTo),
@@ -119,7 +120,7 @@ export function EmailDraftPanel({
   }, [loadGmailStatus]);
 
   const sendViaGmail = async () => {
-    if (!reviewed || !hasValidRecipients || sending || !gmail?.senders?.includes(from)) return;
+    if (!reviewed || !hasValidRecipients || sending || bodyEditor.dirty || bodyEditor.saving || !gmail?.senders?.includes(from) || !draft.subject.trim() || !draft.bodyPlain.trim()) return;
     setSending(true);
     setSendResult(null);
 
@@ -176,7 +177,7 @@ export function EmailDraftPanel({
     reviewed &&
     hasValidRecipients &&
     (gmail?.canSend ?? gmail?.connected) && Boolean(gmail?.senders?.includes(from)) &&
-    !sending;
+    !sending && !bodyEditor.dirty && !bodyEditor.saving && Boolean(draft.subject.trim() && draft.bodyPlain.trim());
 
   const gmailOk = gmail?.canSend ?? gmail?.connected;
 
@@ -254,6 +255,7 @@ export function EmailDraftPanel({
         <input className="input text-sm" placeholder="bcc@example.com" value={bcc} onChange={(e) => setBcc(e.target.value)} />
       </div>
 
+      <WorkflowEmailBodyEditor draft={bodyEditor} onChange={() => setReviewed(false)} disabled={sending} />
       <div>
         <label className="label">Additional content for this email (optional)</label>
         <textarea
@@ -275,7 +277,7 @@ export function EmailDraftPanel({
         <button
           type="button"
           className="btn-secondary text-xs py-1.5 px-3"
-          disabled={!reviewed}
+          disabled={sending}
           onClick={() => {
             setPreviewMode("view");
             setPreviewOpen(true);

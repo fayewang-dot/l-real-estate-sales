@@ -57,10 +57,20 @@ export function useListing(id: string | undefined) {
   const save = useCallback(
     async (updated: Listing) => {
       await listingRepo.save(updated);
-      setListing(updated);
+      setListing(current => current?.id === updated.id ? { ...updated, workflowEmailBodyOverrides: current.workflowEmailBodyOverrides } : updated);
     },
     []
   );
 
-  return { listing, loading, refresh, save };
+  const applyEmailBody = useCallback((updated: Listing, emailKey: string) => {
+    setListing(current => {
+      if (!current || current.id !== updated.id) return current;
+      const overrides = { ...current.workflowEmailBodyOverrides };
+      const body = updated.workflowEmailBodyOverrides?.[emailKey];
+      if (typeof body === "string") overrides[emailKey] = body;
+      else delete overrides[emailKey];
+      return { ...current, workflowEmailBodyOverrides: overrides, updatedAt: updated.updatedAt };
+    });
+  }, []);
+  return { listing, loading, refresh, save, applyEmailBody };
 }

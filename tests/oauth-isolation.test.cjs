@@ -266,3 +266,61 @@ test('unauthenticated proxy request redirects to public login, not localhost or 
     assert.equal(res.headers.get('location'),'https://example.test/login?next=%2Ffaye');
   }
 });
+
+const listingStorage = require('../src/lib/storage/server-listings.ts');
+const listingRoute = require('../src/app/api/listings/[id]/route.ts');
+const { createEmptyListing } = require('../src/lib/listing-factory.ts');
+const { composeEmailBody, bodyOverride } = require('../src/lib/workflow-email-body.ts');
+function bodyRequest(key, body, origin='https://example.test') {
+  return { headers:new Headers({origin}), nextUrl:new URL('https://localhost:8080/api/listings/test'), json:async()=>({emailBodyKey:key,emailBody:body}) };
+}
+function listingContext(id) { return {params:Promise.resolve({id})}; }
+test('email editor preserves listing and step isolation, exact body, template and other fields', async () => {
+  await login(0);
+  const a=createEmptyListing({id:'synthetic-a',propertyAddress:'Synthetic A',workflowEmailAdditionalContent:{'ad-fee':'existing extra'}});
+  const b=createEmptyListing({id:'synthetic-b',propertyAddress:'Synthetic B'});
+  await Promise.all([listingStorage.saveListing(a),listingStorage.saveListing(b)]);
+  const text='Edited bilingual body\n\n你好，客户！\nRegards';
+  const saved=await listingRoute.PATCH(bodyRequest('ad-fee',text),listingContext(a.id));
+  assert.equal(saved.status,200);
+  const reloaded=await listingStorage.getListingById(a.id);
+  assert.equal(bodyOverride(reloaded,'ad-fee'),text);
+  assert.equal(bodyOverride(reloaded,'sold-update'),null);
+  assert.equal(bodyOverride(await listingStorage.getListingById(b.id),'ad-fee'),null);
+  assert.equal(reloaded.propertyAddress,a.propertyAddress);
+  assert.equal(reloaded.offerInstructionSentAt,'');
+  assert.deepEqual(reloaded.auditTrail,JSON.parse(JSON.stringify(a.auditTrail)));
+  assert.equal(composeEmailBody('original template',bodyOverride(reloaded,'ad-fee'),'existing extra'),text+'\n\nexisting extra');
+  assert.equal(composeEmailBody('original template',null),'original template');
+});
+test('email editor handles concurrent separate saves, stale full listing writes, reset and empty body', async () => {
+  await login(0);
+  const item=createEmptyListing({id:'synthetic-concurrent',propertyAddress:'Synthetic'});
+  await listingStorage.saveListing(item);
+  await Promise.all([
+    listingRoute.PATCH(bodyRequest('offer-instruction','offer text'),listingContext(item.id)),
+    listingRoute.PATCH(bodyRequest('inline:custom-123','custom text'),listingContext(item.id)),
+    listingStorage.saveListing({...item,vendorName:'Synthetic Vendor'}),
+  ]);
+  let persisted=await listingStorage.getListingById(item.id);
+  assert.equal(bodyOverride(persisted,'offer-instruction'),'offer text');
+  assert.equal(bodyOverride(persisted,'inline:custom-123'),'custom text');
+  assert.equal(persisted.vendorName,'Synthetic Vendor');
+  await listingRoute.PATCH(bodyRequest('offer-instruction',''),listingContext(item.id));
+  persisted=await listingStorage.getListingById(item.id);
+  assert.equal(composeEmailBody('template',bodyOverride(persisted,'offer-instruction')),'');
+  await listingRoute.PATCH(bodyRequest('offer-instruction',null),listingContext(item.id));
+  persisted=await listingStorage.getListingById(item.id);
+  assert.equal(composeEmailBody('template',bodyOverride(persisted,'offer-instruction')),'template');
+  assert.equal(bodyOverride(persisted,'inline:custom-123'),'custom text');
+});
+test('email editor API denies unauthenticated, wrong origin, malformed, oversize and missing listing', async () => {
+  assert.equal((await listingRoute.PATCH(bodyRequest('ad-fee','test'),listingContext('synthetic-a'))).status,401);
+  await login(0);
+  assert.equal((await listingRoute.PATCH(bodyRequest('ad-fee','test','https://untrusted.example'),listingContext('synthetic-a'))).status,403);
+  for (const [key,value] of [['__proto__','bad'],['ad-fee',{}],['ad-fee','x'.repeat(100001)]]) {
+    assert.equal((await listingRoute.PATCH(bodyRequest(key,value),listingContext('synthetic-a'))).status,400);
+  }
+  assert.equal((await listingRoute.PATCH(bodyRequest('ad-fee','test'),listingContext('missing'))).status,404);
+  assert.equal(sent.length,0);
+});

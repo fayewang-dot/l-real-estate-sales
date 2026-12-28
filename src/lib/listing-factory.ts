@@ -61,6 +61,7 @@ export function createEmptyListing(partial?: Partial<Listing>): Listing {
     accountantDepositReceiptEmailSentAt: "",
     accountantDepositReceiptEmailNotes: "",
     workflowEmailAdditionalContent: {},
+    workflowEmailBodyOverrides: {},
     owner: "faye" satisfies ListingOwner,
     lifecycleStatus: "pre_market",
     lifecycleStatusManual: false,
