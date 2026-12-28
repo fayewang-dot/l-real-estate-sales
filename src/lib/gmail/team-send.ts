@@ -1,5 +1,5 @@
 import { getPortalSession } from "@/lib/auth/portal-session";
-import { getPortalCredentials, getPortalUser, isCompanyLoginEmail, normalizeLoginEmail } from "@/lib/auth/portal-config";
+import { getPortalCredentials, isActivePortalUser, isCompanyLoginEmail, normalizeLoginEmail } from "@/lib/auth/portal-config";
 import { getGoogleOAuthConfig } from "./config";
 import { readVolumeOAuthForEmail, writeVolumeOAuthForEmail } from "./oauth-storage";
 import { sameEmail, type GmailTokens } from "./session";
@@ -19,7 +19,7 @@ export async function resolveAuthorizedSender(requested?: string) {
   const actor = normalizeLoginEmail(session.email);
   const sender = normalizeLoginEmail(requested || actor);
   const own = sameEmail(actor, sender);
-  if (!own && (!isCompanyLoginEmail(actor) || !isCompanyLoginEmail(sender) || !getPortalUser(sender))) throw new SenderNotAuthorized();
+  if (!own && (!isCompanyLoginEmail(actor) || !isCompanyLoginEmail(sender) || !isActivePortalUser(sender))) throw new SenderNotAuthorized();
   const tokens = validToken(sender);
   if (!tokens || (!own && tokens.team_send_enabled !== true)) throw new SenderNotAuthorized();
   return { actor, sender, tokens };
@@ -33,7 +33,7 @@ export async function availableSenders(): Promise<string[]> {
   if (!isCompanyLoginEmail(actor)) return result;
   for (const user of getPortalCredentials() ?? []) {
     const email = normalizeLoginEmail(user.email);
-    if (email !== actor && isCompanyLoginEmail(email) && validToken(email)?.team_send_enabled === true) result.push(email);
+    if (!user.disabled && !user.mustResetPassword && email !== actor && isCompanyLoginEmail(email) && validToken(email)?.team_send_enabled === true) result.push(email);
   }
   return [...new Set(result)];
 }

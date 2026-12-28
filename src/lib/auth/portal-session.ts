@@ -8,6 +8,7 @@ export interface PortalSession {
   email: string;
   role: PortalRole;
   loggedInAt: string;
+  sessionVersion?: string;
 }
 
 function getSecret(): string {
@@ -34,8 +35,8 @@ function unseal(token: string): PortalSession | null {
     if (!Number.isFinite(issued) || issued > Date.now() + 60_000 || Date.now() - issued > 30 * 86400_000) return null;
     const email = normalizeLoginEmail(parsed.email);
     const user = getPortalUser(email);
-    if (!user) return null;
-    return { email, role: user.role, loggedInAt: parsed.loggedInAt };
+    if (!user || user.disabled || user.mustResetPassword || (parsed.sessionVersion ?? "0") !== (user.sessionVersion ?? "0")) return null;
+    return { email, role: user.role, loggedInAt: parsed.loggedInAt, sessionVersion:user.sessionVersion ?? "0" };
   } catch { return null; }
 }
 
@@ -45,7 +46,7 @@ export async function getPortalSession(): Promise<PortalSession | null> {
 }
 
 export async function setPortalSession(session: PortalSession): Promise<void> {
-  (await cookies()).set(PORTAL_COOKIE, seal(session), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  (await cookies()).set(PORTAL_COOKIE, seal({ ...session, sessionVersion:getPortalUser(session.email)?.sessionVersion ?? "0" }), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
 }
 
 export async function clearPortalSession(): Promise<void> {

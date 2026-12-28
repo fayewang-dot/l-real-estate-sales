@@ -1,53 +1,69 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getPortalCredentials, getPortalUser, isCompanyLoginEmail, normalizeLoginEmail, savePortalCredentials, type PortalRole } from "@/lib/auth/portal-config";
+import { getPortalCredentials, getPortalUser, isCompanyLoginEmail, normalizeLoginEmail, savePortalCredentials, publicPortalUser, invalidatePortalUser } from "@/lib/auth/portal-config";
+import { validInitialPassword, hashPortalPassword } from "@/lib/auth/portal-password";
 import { getPortalSession } from "@/lib/auth/portal-session";
+import { clearVolumeOAuthForEmail } from "@/lib/gmail/oauth-storage";
+import { publicOrigin } from "@/lib/auth/public-origin";
 
-function unauthorized() { return NextResponse.json({ error: "Super admin permission required." }, { status: 403 }); }
-async function requireSuperAdmin() {
-  const session = await getPortalSession();
-  return session?.role === "super_admin" ? session : null;
+function denied() { return NextResponse.json({ error:"Super admin permission required." },{status:403}); }
+function bad(error:string,status=400) { return NextResponse.json({error},{status}); }
+async function authorized(request?: NextRequest) {
+  return (await getPortalSession())?.role === "super_admin" &&
+    (!request || request.headers.get("origin") === publicOrigin(request.nextUrl.origin));
 }
-function safeUsers() {
-  return (getPortalCredentials() ?? []).map(({ password: _password, ...user }) => user);
+function safeUsers() { return (getPortalCredentials() ?? []).map(publicPortalUser); }
+function ok() { return NextResponse.json({ok:true,users:safeUsers()}); }
+async function parse(request:NextRequest):Promise<Record<string,unknown>|null> {
+  try { const body=await request.json(); return body && typeof body==="object" && !Array.isArray(body)?body:null; }
+  catch { return null; }
 }
-
 export async function GET() {
-  if (!(await requireSuperAdmin())) return unauthorized();
-  return NextResponse.json({ users: safeUsers() });
+  if (!await authorized()) return denied();
+  return NextResponse.json({users:safeUsers()});
 }
-
-export async function POST(request: NextRequest) {
-  if (!(await requireSuperAdmin())) return unauthorized();
-  const body = (await request.json()) as { email?: string; password?: string; role?: PortalRole };
-  const email = normalizeLoginEmail(body.email ?? "");
-  const password = body.password?.trim() ?? "";
-  if (!isCompanyLoginEmail(email)) return NextResponse.json({ error: "New login emails must end with @lreproperty.com.au." }, { status: 400 });
-  if (password.length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
-  const users = getPortalCredentials() ?? [];
-  if (users.some((user) => normalizeLoginEmail(user.email) === email)) return NextResponse.json({ error: "This login email already exists." }, { status: 409 });
-  savePortalCredentials([...users, { email, password, role: body.role === "admin" ? ("admin" as const) : ("user" as const) }]);
-  return NextResponse.json({ ok: true, users: safeUsers() });
+export async function POST(request:NextRequest) {
+  if (!await authorized(request)) return denied();
+  const body=await parse(request);
+  if (!body || typeof body.email!=="string" || !validInitialPassword(body.password)) return bad("A valid company email and temporary password of at least 8 characters are required.");
+  const email=normalizeLoginEmail(body.email);
+  if (!isCompanyLoginEmail(email)) return bad("Use an @lreproperty.com.au email.");
+  if (body.role!==undefined && body.role!=="admin" && body.role!=="user") return bad("Invalid role.");
+  const users=getPortalCredentials()??[];
+  if (users.some(user=>user.email===email)) return bad("Account already exists.",409);
+  // Recreated login must never inherit an old mailbox authorization.
+  clearVolumeOAuthForEmail(email);
+  savePortalCredentials([...users,{email,password:hashPortalPassword(body.password),role:body.role==="admin"?"admin":"user",sessionVersion:randomUUID(),disabled:false,mustResetPassword:true}]);
+  return ok();
 }
-
-export async function PATCH(request: NextRequest) {
-  if (!(await requireSuperAdmin())) return unauthorized();
-  const body = (await request.json()) as { email?: string; password?: string; role?: PortalRole };
-  const email = normalizeLoginEmail(body.email ?? "");
-  const existing = getPortalUser(email);
-  if (!existing) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-  if (existing.role === "super_admin") return NextResponse.json({ error: "The super admin account cannot be changed here." }, { status: 400 });
-  if (body.password !== undefined && body.password.trim().length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
-  const users = (getPortalCredentials() ?? []).map((user) => user.email === existing.email ? { ...user, ...(body.password?.trim() ? { password: body.password.trim() } : {}), role: body.role === "admin" ? ("admin" as const) : ("user" as const) } : user);
-  savePortalCredentials(users);
-  return NextResponse.json({ ok: true, users: safeUsers() });
+export async function PATCH(request:NextRequest) {
+  if (!await authorized(request)) return denied();
+  const body=await parse(request);
+  if (!body || typeof body.email!=="string" || Object.keys(body).some(k=>!["email","password","disabled","role"].includes(k))) return bad("Invalid request.");
+  const email=normalizeLoginEmail(body.email), existing=getPortalUser(email);
+  if (!existing) return bad("Account not found.",404);
+  if (existing.role==="super_admin") return bad("Super admin is protected.");
+  if (body.password!==undefined && !validInitialPassword(body.password)) return bad("Temporary password must be at least 8 characters.");
+  if (body.disabled!==undefined && typeof body.disabled!=="boolean") return bad("Invalid account status.");
+  if (body.role!==undefined && body.role!=="admin" && body.role!=="user") return bad("Invalid role.");
+  if (body.password===undefined && body.disabled===undefined && body.role===undefined) return bad("No changes.");
+  const updated=invalidatePortalUser({...existing,
+    password:typeof body.password==="string"?hashPortalPassword(body.password):existing.password,
+    mustResetPassword:typeof body.password==="string"?true:existing.mustResetPassword,
+    disabled:typeof body.disabled==="boolean"?body.disabled:existing.disabled,
+    role:body.role==="admin"||body.role==="user"?body.role:existing.role,
+  });
+  if (updated.disabled) clearVolumeOAuthForEmail(email);
+  savePortalCredentials((getPortalCredentials()??[]).map(user=>user.email===email?updated:user));
+  return ok();
 }
-
-export async function DELETE(request: NextRequest) {
-  if (!(await requireSuperAdmin())) return unauthorized();
-  const email = normalizeLoginEmail(request.nextUrl.searchParams.get("email") ?? "");
-  const existing = getPortalUser(email);
-  if (!existing) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-  if (existing.role === "super_admin") return NextResponse.json({ error: "The super admin account cannot be deleted." }, { status: 400 });
-  savePortalCredentials((getPortalCredentials() ?? []).filter((user) => user.email !== existing.email));
-  return NextResponse.json({ ok: true, users: safeUsers() });
+export async function DELETE(request:NextRequest) {
+  if (!await authorized(request)) return denied();
+  const email=normalizeLoginEmail(request.nextUrl.searchParams.get("email")??"");
+  const existing=getPortalUser(email);
+  if (!existing) return bad("Account not found.",404);
+  if (existing.role==="super_admin") return bad("Super admin is protected.");
+  clearVolumeOAuthForEmail(email);
+  savePortalCredentials((getPortalCredentials()??[]).filter(user=>user.email!==email));
+  return ok();
 }

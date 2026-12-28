@@ -324,3 +324,77 @@ test('email editor API denies unauthenticated, wrong origin, malformed, oversize
   assert.equal((await listingRoute.PATCH(bodyRequest('ad-fee','test'),listingContext('missing'))).status,404);
   assert.equal(sent.length,0);
 });
+
+const configUsers = require('../src/lib/auth/portal-config.ts');
+const adminAccounts = require('../src/app/api/admin-accounts/route.ts');
+const signIn = require('../src/app/api/auth/portal/login/route.ts');
+const forgot = require('../src/app/api/auth/portal/forgot-password/route.ts');
+const reset = require('../src/app/api/auth/portal/reset-password/route.ts');
+const resetService = require('../src/lib/auth/password-reset.ts');
+const passwordLib = require('../src/lib/auth/portal-password.ts');
+function authRequest(body,origin="https://example.test",email="") {
+  return {headers:new Headers({origin}),nextUrl:new URL("https://localhost:8080/api/admin-accounts?email="+encodeURIComponent(email)),json:async()=>body};
+}
+test('employee administration, password hashing, temporary password, email reset and session revocation', async () => {
+  const faye='faye@lreproperty.com.au', staff='test-admin@lreproperty.com.au', other='test-disabled@lreproperty.com.au';
+  const former='legacy-password-only-test', initial='Temporary-123!', updated='Unique-new-password-123!';
+  configUsers.savePortalCredentials([{email:faye,password:former,role:'admin'},{email:staff,password:former,role:'admin'},{email:other,password:former,role:'user'}]);
+  assert.equal(configUsers.getPortalUser(faye).role,'super_admin');
+  assert.notEqual(configUsers.getPortalUser(staff).password,former);
+  assert.equal(passwordLib.verifyPortalPassword(former,configUsers.getPortalUser(staff).password),true);
+  assert.equal((await signIn.POST(authRequest({email:staff,password:former}))).status,200);
+  const oldStaffCookie=jar.get(portal.PORTAL_COOKIE);
+  assert.equal((await adminAccounts.GET()).status,403);
+  assert.equal((await adminAccounts.PATCH(authRequest({email:staff,password:initial}))).status,403);
+  assert.equal((await signIn.POST(authRequest({email:faye,password:former}))).status,200);
+  const adminCookie=jar.get(portal.PORTAL_COOKIE);
+  const safe=await (await adminAccounts.GET()).json();
+  assert(!JSON.stringify(safe).includes('scrypt$'));
+  assert.equal((await adminAccounts.PATCH(authRequest({email:staff,password:initial},'https://untrusted.test'))).status,403);
+  assert.equal((await adminAccounts.PATCH(authRequest({email:faye,disabled:true}))).status,400);
+  assert.equal((await adminAccounts.DELETE(authRequest({},'https://example.test',faye))).status,400);
+  assert.equal((await adminAccounts.PATCH(authRequest({email:staff,password:initial}))).status,200);
+  assert.equal(configUsers.getPortalUser(staff).role,'admin');
+  jar.set(portal.PORTAL_COOKIE,oldStaffCookie);
+  assert.equal(await portal.getPortalSession(),null);
+  assert.equal((await signIn.POST(authRequest({email:staff,password:former}))).status,401);
+  const temp=await signIn.POST(authRequest({email:staff,password:initial}));
+  assert.equal(temp.status,403); assert.equal((await temp.json()).requiresReset,true);
+  assert.equal(await portal.getPortalSession(),null);
+  store.writeVolumeOAuthForEmail(faye,{access_token:'fake',refresh_token:'fake-refresh',email:faye,client_id:process.env.GOOGLE_CLIENT_ID,team_send_enabled:true});
+  // Password reset is sent only through the mocked Gmail SDK and only to an existing staff address.
+  assert.equal((await forgot.POST(authRequest({email:staff}))).status,200);
+  assert.equal(sent.length,1);
+  const raw=Buffer.from(sent[0].requestBody.raw,'base64url').toString();
+  assert(raw.includes('To: '+staff)); assert(raw.includes('From: '+faye));
+  const secret=raw.match(/#token=([A-Za-z0-9_-]{43})/)[1];
+  const savedUser=configUsers.getPortalUser(staff);
+  assert(savedUser.resetHash&&!JSON.stringify(savedUser).includes(secret));
+  await forgot.POST(authRequest({email:staff})); await forgot.POST(authRequest({email:'unknown@lreproperty.com.au'})); await forgot.POST(authRequest({email:'outside@example.test'}));
+  assert.equal(sent.length,1);
+  assert.equal((await reset.POST(authRequest({token:secret,password:updated},'https://evil.test'))).status,403);
+  assert.equal((await reset.POST(authRequest({token:secret,password:updated}))).status,200);
+  assert.equal((await reset.POST(authRequest({token:secret,password:'Another-password-123'}))).status,400);
+  assert.equal((await signIn.POST(authRequest({email:staff,password:updated}))).status,200);
+  const currentStaffCookie=jar.get(portal.PORTAL_COOKIE);
+  store.writeVolumeOAuthForEmail(staff,{access_token:'fake',refresh_token:'fake-refresh',email:staff,client_id:process.env.GOOGLE_CLIENT_ID,team_send_enabled:true});
+  jar.set(portal.PORTAL_COOKIE,adminCookie);
+  assert.equal((await adminAccounts.PATCH(authRequest({email:staff,disabled:true}))).status,200);
+  assert.equal(store.readVolumeOAuthForEmail(staff),null);
+  assert.equal((await (await status.GET()).json()).senders.includes(staff),false);
+  jar.set(portal.PORTAL_COOKIE,currentStaffCookie);
+  assert.equal(await portal.getPortalSession(),null);
+  assert.equal((await signIn.POST(authRequest({email:staff,password:updated}))).status,401);
+  jar.set(portal.PORTAL_COOKIE,adminCookie);
+  assert.equal((await adminAccounts.PATCH(authRequest({email:staff,disabled:false}))).status,200);
+  assert.equal((await adminAccounts.DELETE(authRequest({},'https://example.test',staff))).status,200);
+  assert.equal(configUsers.getPortalUser(staff),null);
+  assert.equal((await adminAccounts.POST(authRequest({email:staff,password:initial,role:'user'}))).status,200);
+  jar.set(portal.PORTAL_COOKIE,currentStaffCookie);
+  assert.equal(await portal.getPortalSession(),null);
+  assert.equal(store.readVolumeOAuthForEmail(staff),null);
+  // Expired tokens, disabled accounts and corrupted user data fail closed.
+  const expired='A'.repeat(43);
+  configUsers.savePortalCredentials(configUsers.getPortalCredentials().map(u=>u.email===other?{...u,resetHash:crypto.createHash('sha256').update(expired).digest('hex'),resetExpiresAt:Date.now()-1000}:u));
+  assert.equal(resetService.completePasswordReset(expired,updated),false);
+});

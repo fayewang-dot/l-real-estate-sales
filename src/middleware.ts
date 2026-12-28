@@ -3,12 +3,13 @@ import type { NextRequest } from "next/server";
 import { publicOrigin } from "@/lib/auth/public-origin";
 const PORTAL_COOKIE = "sales_os_portal";
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password"];
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
   if (pathname === "/api/auth/portal/login") return true;
   if (pathname === "/api/auth/portal/session") return true;
+  if (pathname === "/api/auth/portal/forgot-password" || pathname === "/api/auth/portal/reset-password") return true;
   return false;
 }
 
