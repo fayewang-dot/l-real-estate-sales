@@ -20,13 +20,14 @@ import { workflowProgress } from "@/lib/workflow";
 export default function ListingDetailPage() {
   const params = useParams();
   const id = typeof params.id === "string" ? params.id : undefined;
-  const { listing, loading, save } = useListing(id);
+  const { listing, loading, save, applyEmailBody } = useListing(id);
   const [formData, setFormData] = useState<ReturnType<typeof listingToFormData> | null>(null);
   const [saved, setSaved] = useState(false);
 
+  const savedFormJSON = listing ? JSON.stringify(listingToFormData(listing)) : null;
   useEffect(() => {
-    if (listing) setFormData(listingToFormData(listing));
-  }, [listing]);
+    if (savedFormJSON) setFormData(JSON.parse(savedFormJSON));
+  }, [savedFormJSON, id]);
 
   if (loading || !listing || !formData) {
     return (
@@ -101,6 +102,7 @@ export default function ListingDetailPage() {
           <WorkflowStages
             listing={{ ...listing, ...formDataToListingFields(formData) }}
             onUpdate={save}
+            onEmailBodySaved={applyEmailBody}
           />
           <AuditTrail listing={listing} />
         </div>

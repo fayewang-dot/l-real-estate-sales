@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -25,12 +26,13 @@ function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; requiresReset?: boolean };
+      if (data.requiresReset) { router.replace("/forgot-password?email="+encodeURIComponent(email)); return; }
       if (!res.ok) {
         setError(data.error ?? "Login failed");
         return;
       }
-      router.replace(next.startsWith("/") ? next : "/portal");
+      router.replace(next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/portal");
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
@@ -87,6 +89,7 @@ function LoginForm() {
             {loading ? "Signing in…" : "Sign in"}
           </button>
         </form>
+        <Link href="/forgot-password" className="mt-4 block text-center text-sm text-brand-700 underline">Forgot password? / 忘记密码</Link>
       </div>
     </div>
   );

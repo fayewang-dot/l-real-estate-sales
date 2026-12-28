@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 
 type PortalWorkspace = { slug: string; label: string; locked?: boolean };
 type PortalRole = "super_admin" | "admin" | "user";
-type PortalUser = { email: string; role: PortalRole };
+type PortalUser = { email: string; role: PortalRole; disabled?: boolean; mustResetPassword?: boolean };
 const STORAGE_KEY = "lre.portal-workspaces.v2";
 const DEFAULT_WORKSPACES: PortalWorkspace[] = [
   { slug: "faye", label: "Faye", locked: true },
@@ -75,8 +75,15 @@ export default function PortalPage() {
   }
 
 
+  async function toggleAccount(user: PortalUser) {
+    if (!user.disabled && !window.confirm(`Disable ${user.email}? This revokes sessions and disconnects its Gmail sender, but keeps property records.`)) return;
+    const response=await fetch("/api/admin-accounts",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:user.email,disabled:!user.disabled})});
+    const data=await response.json();
+    setMessage(response.ok?(user.disabled?"Account enabled. Gmail must be reconnected.":"Account disabled."):(data.error??"Unable to change account status."));
+    if(response.ok)setUsers(data.users??[]);
+  }
   async function removeAccount(email: string) {
-    if (!window.confirm(`Delete login account ${email}?`)) return;
+    if (!window.confirm(`Delete login account ${email}? This removes access and Gmail authorization, not property records.`)) return;
     const response = await fetch(`/api/admin-accounts?email=${encodeURIComponent(email)}`, { method: "DELETE" });
     const data = (await response.json()) as { error?: string; users?: PortalUser[] };
     setMessage(response.ok ? "Account deleted." : data.error ?? "Unable to delete account.");
@@ -86,7 +93,7 @@ export default function PortalPage() {
 
   return (
     <>
-      <PageHeader title="Portal" description="Choose a workspace — shared login, separate listing lists" />
+      <PageHeader title="Portal" description="Choose a workspace — individual employee login, shared listing access" />
       <section className="card mb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div><h2 className="text-lg font-semibold text-slate-900">Manage workspaces</h2><p className="mt-1 text-sm text-slate-500">Add, rename or remove a workspace directly here. Faye is protected.</p></div>
@@ -103,18 +110,18 @@ export default function PortalPage() {
       {isSuperAdmin && (
         <section className="card mt-6 max-w-4xl">
           <h2 className="text-lg font-semibold text-slate-900">Login accounts / 登录账号</h2>
-          <p className="mt-1 text-sm text-slate-500">Only @lreproperty.com.au accounts can be added. The super admin can add, delete and reset passwords.</p>
+          <p className="mt-1 text-sm text-slate-500">Only @lreproperty.com.au accounts can be added. The super admin can add, reset, disable, enable and delete login accounts. Temporary passwords require verification through the employee’s company email.</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-[1.2fr_1fr_auto_auto]">
             <input className="input" type="email" placeholder="name@lreproperty.com.au" value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} />
-            <input className="input" type="password" placeholder="Initial password" value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} />
+            <input className="input" type="password" placeholder="Temporary password" value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} />
             <select className="input" value={accountRole} onChange={(event) => setAccountRole(event.target.value as PortalRole)}><option value="user">User</option><option value="admin">Admin</option></select>
             <button className="button-primary" type="button" onClick={addAccount}>Add account</button>
           </div>
           {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
           <div className="mt-4 divide-y divide-surface-border">
             {users.map((user) => <div className="flex flex-wrap items-center gap-2 py-3" key={user.email}>
-              <span className="min-w-56 flex-1 text-sm font-medium text-slate-800">{user.email}</span><span className="badge bg-slate-100 text-slate-700">{user.role}</span>
-              {user.role !== "super_admin" && <><input className="input max-w-52" type="password" placeholder="New password" value={passwordEdits[user.email] ?? ""} onChange={(event) => setPasswordEdits((current) => ({ ...current, [user.email]: event.target.value }))} /><button className="button-secondary" type="button" onClick={() => updateAccount(user.email)}>Reset password</button><button className="button-secondary text-red-700" type="button" onClick={() => removeAccount(user.email)}>Delete</button></>}
+              <span className="min-w-56 flex-1 text-sm font-medium text-slate-800">{user.email}</span><span className="badge bg-slate-100 text-slate-700">{user.role}</span><span className="text-xs text-slate-600">{user.disabled?"Disabled":user.mustResetPassword?"Password setup required":"Active"}</span>
+              {user.role !== "super_admin" && <><input className="input max-w-52" type="password" placeholder="Temporary password" value={passwordEdits[user.email] ?? ""} onChange={(event) => setPasswordEdits((current) => ({ ...current, [user.email]: event.target.value }))} /><button className="button-secondary" type="button" onClick={() => updateAccount(user.email)}>Reset password</button><button className="button-secondary" type="button" onClick={() => toggleAccount(user)}>{user.disabled?"Enable":"Disable"}</button><button className="button-secondary text-red-700" type="button" onClick={() => removeAccount(user.email)}>Delete</button></>}
             </div>)}
           </div>
         </section>

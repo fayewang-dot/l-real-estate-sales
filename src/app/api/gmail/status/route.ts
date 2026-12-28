@@ -1,53 +1,18 @@
+import { readSignature, signatureVersion } from "@/lib/signature/storage";
 import { NextResponse } from "next/server";
-import {
-  getSmtpConfig,
-  isGmailConfigured,
-  getGoogleOAuthConfig,
-} from "@/lib/gmail/config";
+import { requirePortalSession } from "@/lib/auth/require-portal-session";
+import { getGoogleOAuthConfig } from "@/lib/gmail/config";
 import { getGmailTokens } from "@/lib/gmail/session";
+import { availableSenders } from "@/lib/gmail/team-send";
 import { isRailwayEnvironment } from "@/lib/gmail/oauth-storage";
-
 export async function GET() {
+  const { session, response } = await requirePortalSession();
+  if (!session) return response;
   const tokens = await getGmailTokens();
-  const smtp = getSmtpConfig();
-  const oauthConnected = Boolean(
-    tokens?.refresh_token || tokens?.access_token
-  );
-  const smtpConfigured = Boolean(smtp);
-  const railway = isRailwayEnvironment();
+  const oauthConnected = Boolean(tokens?.refresh_token);
   const oauthConfigured = Boolean(getGoogleOAuthConfig());
-
-  // Railway Hobby blocks SMTP — OAuth (Gmail HTTPS API) required in production
-  const canSend =
-    oauthConnected || (smtpConfigured && !railway);
-
-  let smtpHint: string | undefined;
-  if (!canSend) {
-    if (railway && smtpConfigured && !oauthConnected) {
-      smtpHint =
-        "Railway 无法使用 SMTP（Hobby 计划已封锁 587/465）。请在 Railway 配置 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET，然后在此页点击「Google 登录连接」。";
-    } else {
-      smtpHint =
-        "Open Settings → Gmail and save your Gmail + App Password, or Connect with Google.";
-    }
-  }
-
-  return NextResponse.json({
-    configured: isGmailConfigured() || oauthConfigured,
-    mode: oauthConnected
-      ? "oauth"
-      : smtpConfigured && !railway
-        ? "smtp"
-        : oauthConfigured
-          ? "oauth"
-          : "smtp",
-    connected: canSend,
-    canSend,
-    smtpOk: smtpConfigured && !railway,
-    smtpHint,
-    oauthConfigured,
-    oauthConnected,
-    railway,
-    email: tokens?.email ?? smtp?.user ?? null,
-  });
+  const senders = await availableSenders();
+  const signatures = Object.fromEntries(senders.map(email=>[email, readSignature(email)]));
+  const signatureVersions = Object.fromEntries(Object.entries(signatures).map(([email,signature])=>[email,signatureVersion(signature)]));
+  return NextResponse.json({ senders, signatures, signatureVersions, teamSendEnabled: tokens?.team_send_enabled === true, configured: oauthConfigured, mode: oauthConfigured ? "oauth" : "none", connected: senders.length > 0, canSend: senders.length > 0, smtpOk: false, oauthConfigured, oauthConnected, railway: isRailwayEnvironment(), email: tokens?.email ?? null, loginEmail: session.email }, {headers:{"Cache-Control":"no-store"}});
 }

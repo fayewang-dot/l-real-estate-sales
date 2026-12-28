@@ -1,8 +1,11 @@
 "use client";
+import type { EmailSignature } from "@/lib/signature/format";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EmailTemplate, Listing } from "@/types/listing";
+import { WorkflowEmailBodyEditor, useWorkflowEmailBody } from "@/components/email/WorkflowEmailBodyEditor";
+import { composeEmailBody } from "@/lib/workflow-email-body";
 import { buildEmailDraft, placeholdersFromListing } from "@/lib/email-template";
 import { createAuditEntry } from "@/lib/listing-factory";
 import { listingRepo } from "@/lib/storage";
@@ -23,6 +26,7 @@ import {
 export { AD_FEE_EMAIL_STAGE, OFFER_INSTRUCTION_EMAIL_STAGE };
 
 interface GmailStatus {
+  senders?: string[]; signatureVersions?: Record<string,string>; signatures?: Record<string, EmailSignature>;
   configured: boolean;
   connected: boolean;
   canSend?: boolean;
@@ -32,11 +36,13 @@ interface GmailStatus {
 export function EmailDraftPanel({
   listing,
   onListingUpdate,
+  onEmailBodySaved,
   embedded = false,
   emailKind = "ad-fee",
 }: {
   listing: Listing;
   onListingUpdate?: (listing: Listing) => void;
+  onEmailBodySaved?: (listing: Listing, emailKey: string) => void;
   embedded?: boolean;
   emailKind?: "ad-fee";
 }) {
@@ -82,14 +88,11 @@ export function EmailDraftPanel({
     [listing]
   );
 
-  const draft = useMemo(() => {
-    const base = buildEmailDraft(template, placeholders);
-    if (!additionalContent.trim()) return base;
-    return {
-      ...base,
-      bodyPlain: `${base.bodyPlain}\n\n${additionalContent.trim()}`,
-    };
-  }, [template, placeholders, additionalContent]);
+  const templateEmail = useMemo(() => buildEmailDraft(template, placeholders), [template, placeholders]);
+  const bodyEditor = useWorkflowEmailBody(listing, emailKind, templateEmail.bodyPlain, onEmailBodySaved);
+  const draft = { ...templateEmail, bodyPlain: composeEmailBody(templateEmail.bodyPlain, bodyEditor.body, additionalContent) };
+  useEffect(() => { setReviewed(false); }, [draft.subject, draft.bodyPlain, additionalTo, listing.vendorEmail, from, cc, bcc]);
+
 
   const recipients = useMemo(
     () => parseRecipientList(listing.vendorEmail, additionalTo),
@@ -104,10 +107,10 @@ export function EmailDraftPanel({
 
   const loadGmailStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/gmail/status");
+      const res = await fetch("/api/gmail/status", {cache:"no-store"});
       const status = await res.json();
       setGmail(status);
-      if (status.email) setFrom((current) => current || status.email);
+      setFrom((current) => status.senders?.includes(current) ? current : (status.email || ""));
     } catch {
       setGmail({ configured: false, connected: false, email: null });
     }
@@ -118,7 +121,7 @@ export function EmailDraftPanel({
   }, [loadGmailStatus]);
 
   const sendViaGmail = async () => {
-    if (!reviewed || !hasValidRecipients || sending) return;
+    if (!reviewed || !hasValidRecipients || sending || bodyEditor.dirty || bodyEditor.saving || !gmail?.senders?.includes(from) || !draft.subject.trim() || !draft.bodyPlain.trim()) return;
     setSending(true);
     setSendResult(null);
 
@@ -130,7 +133,7 @@ export function EmailDraftPanel({
           to: recipients,
           subject: draft.subject,
           body: draft.bodyPlain,
-          from: from.trim() || undefined,
+          from: from.trim() || undefined, signatureVersion: gmail?.signatureVersions?.[from],
           cc: ccRecipients,
           bcc: bccRecipients,
           reviewed: true,
@@ -174,8 +177,8 @@ export function EmailDraftPanel({
   const canSendEmail =
     reviewed &&
     hasValidRecipients &&
-    (gmail?.canSend ?? gmail?.connected) &&
-    !sending;
+    (gmail?.canSend ?? gmail?.connected) && Boolean(gmail?.senders?.includes(from)) &&
+    !sending && !bodyEditor.dirty && !bodyEditor.saving && Boolean(draft.subject.trim() && draft.bodyPlain.trim());
 
   const gmailOk = gmail?.canSend ?? gmail?.connected;
 
@@ -246,13 +249,14 @@ export function EmailDraftPanel({
 
       <div>
         <label className="label">From</label>
-        <input className="input text-sm" placeholder="sender@example.com" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <select className="input text-sm" value={from} onChange={(e) => { setFrom(e.target.value); setReviewed(false); }}><option value="">Select authorized sender</option>{(gmail?.senders ?? []).map(email => <option key={email} value={email}>{email}</option>)}</select>
         <label className="label mt-2">CC</label>
         <input className="input text-sm" placeholder="cc@example.com, another@example.com" value={cc} onChange={(e) => setCc(e.target.value)} />
         <label className="label mt-2">BCC</label>
         <input className="input text-sm" placeholder="bcc@example.com" value={bcc} onChange={(e) => setBcc(e.target.value)} />
       </div>
 
+      <WorkflowEmailBodyEditor draft={bodyEditor} onChange={() => setReviewed(false)} disabled={sending} />
       <div>
         <label className="label">Additional content for this email (optional)</label>
         <textarea
@@ -274,7 +278,7 @@ export function EmailDraftPanel({
         <button
           type="button"
           className="btn-secondary text-xs py-1.5 px-3"
-          disabled={!reviewed}
+          disabled={sending}
           onClick={() => {
             setPreviewMode("view");
             setPreviewOpen(true);
@@ -348,7 +352,7 @@ export function EmailDraftPanel({
           )}
         </div>
 
-        <EmailPreviewModal
+        <EmailPreviewModal sender={from} signature={gmail?.signatures?.[from]}
           open={previewOpen}
           onClose={() => setPreviewOpen(false)}
           onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}
@@ -370,7 +374,7 @@ export function EmailDraftPanel({
         </h2>
         {panelBody}
       </div>
-      <EmailPreviewModal
+      <EmailPreviewModal sender={from} signature={gmail?.signatures?.[from]}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}
