@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SignaturePreview } from "@/components/email/SignaturePreview";
-import type { EmailSignature } from "@/lib/signature/format";
+import { signatureDisplayEmail, type EmailSignature } from "@/lib/signature/format";
 
 export default function SignatureSettingsPage() {
   const [signature,setSignature]=useState<EmailSignature|null>(null);
@@ -24,7 +24,7 @@ export default function SignatureSettingsPage() {
       <form className="card space-y-4" onSubmit={save}>
         <label className="label">Full name<input className="input" required maxLength={100} value={signature.name} onChange={e=>setSignature({...signature,name:e.target.value})}/></label>
         <label className="label">Phone<input className="input" type="tel" maxLength={50} value={signature.phone} onChange={e=>setSignature({...signature,phone:e.target.value})}/></label>
-        <label className="label">Email (verified Portal account)<input className="input" type="email" readOnly value={signature.email}/></label>
+        <label className="label">Email (verified Portal account)<input className="input" type="email" readOnly value={signatureDisplayEmail(signature.email)}/></label>
         <label className="label">Signature greeting<input className="input" required maxLength={100} value={signature.signOff} onChange={e=>setSignature({...signature,signOff:e.target.value})}/></label>
         <button className="btn-primary" disabled={saving} type="submit">{saving?"Saving…":"Save signature"}</button>
       </form><div className="card"><h2 className="font-semibold">Signature preview</h2><SignaturePreview signature={signature}/><p className="mt-3 text-xs text-slate-500">The company logo is included automatically. Your phone is shown when provided.</p></div>

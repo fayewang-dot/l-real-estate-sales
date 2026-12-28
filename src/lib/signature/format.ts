@@ -17,8 +17,13 @@ export function stripLegacySignature(body: string): string {
   return body.split(/(\r?\n\r?\n---\r?\n\r?\n)/).map((part,index) => index % 2 ? part : part.trimEnd().replace(/(?:^|\n)(?:(?:Kind regards,|最诚挚的问候，|此致|谢谢，)\s*\n)?(?:Faye Wang|王菲（Faye Wang）)\s*\n(?:Sales Consultant\s*\n)?L Real Estate\s*$/i, "").trimEnd()).join("");
 }
 
+/** Display branding only; never change the underlying mailbox account or OAuth identity. */
+export function signatureDisplayEmail(email: string): string {
+  return email.replace(/@lreproperty\.com\.au$/i, "@Lreproperty.com.au");
+}
+
 export function signatureText(signature: EmailSignature): string {
-  return [signature.signOff, signature.name, signature.phone, signature.email, "L Real Estate"].filter(Boolean).join("\n");
+  return [signature.signOff, signature.name, signature.phone, signatureDisplayEmail(signature.email), "L Real Estate"].filter(Boolean).join("\n");
 }
 
 function escapeHtml(value: string): string {
@@ -30,7 +35,7 @@ export function signatureHtml(body: string, signature: EmailSignature, logoCid: 
     escapeHtml(stripLegacySignature(body)).replace(/\r?\n/g,"<br>") +
     '<br><br>' + escapeHtml(signature.signOff) + '<br><strong>' + escapeHtml(signature.name) + '</strong>' +
     (signature.phone ? '<br>' + escapeHtml(signature.phone) : '') +
-    '<br>' + escapeHtml(signature.email) + '<br>L Real Estate<br>' +
+    '<br>' + escapeHtml(signatureDisplayEmail(signature.email)) + '<br>L Real Estate<br>' +
     '<img src="cid:' + escapeHtml(logoCid) + '" width="96" height="79" alt="L Real Estate logo" style="margin-top:8px;display:block;width:96px;height:auto"></div>';
 }
 

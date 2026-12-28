@@ -441,6 +441,7 @@ test('four-by-four signature matches authorized selected sender in actual mocked
       assert.ok(raw.includes('From: '+from+'\r\n'));
       assert.ok(raw.includes('Bcc: bcc@example.test\r\n'));
       assert.ok(raw.includes('Synthetic Sender '+j));
+      assert.ok(raw.includes(signatureFormat.signatureDisplayEmail(from)));
       assert.ok(raw.includes('000 555 000'+j));
       assert.ok(!raw.includes('Faye Wang'));
       assert.equal(sent.at(-1).authAccessToken,'access-'+j);
@@ -468,4 +469,15 @@ test('legacy bilingual signoffs are removed; HTML stays escaped; unrelated body 
   const html=signatureFormat.signatureHtml('<script>alert(1)</script>',{email:'test@example.test',name:'<img>',phone:'',signOff:'Regards,'},'test-cid');
   assert.ok(html.includes('&lt;script&gt;')); assert.ok(html.includes('&lt;img&gt;'));
   assert.ok(!html.includes('<script>'));
+});
+
+test('signature domain branding capitalizes only L, preserving mailbox identity and other domains',()=>{
+  const email='test-faye@lreproperty.com.au';
+  const sig={email,name:'Synthetic',phone:'',signOff:'Regards,'};
+  assert.equal(signatureFormat.signatureDisplayEmail(email),'test-faye@Lreproperty.com.au');
+  assert.equal(signatureFormat.signatureDisplayEmail('Test@LREPROPERTY.COM.AU'),'Test@Lreproperty.com.au');
+  assert.equal(signatureFormat.signatureDisplayEmail('someone@example.test'),'someone@example.test');
+  assert.ok(signatureFormat.signatureText(sig).includes('test-faye@Lreproperty.com.au'));
+  assert.ok(signatureFormat.signatureHtml('Hello',sig,'test-cid').includes('test-faye@Lreproperty.com.au'));
+  assert.equal(sig.email,email);
 });
