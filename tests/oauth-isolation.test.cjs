@@ -21,6 +21,7 @@ Object.assign(process.env, {
   GMAIL_SESSION_SECRET: 'test-only-gmail-secret-0123456789abcdef',
   GOOGLE_CLIENT_ID: 'test-new-oauth-client', GOOGLE_CLIENT_SECRET: 'test-only-client-secret',
   GOOGLE_REDIRECT_URI: 'https://example.test/api/auth/google/callback',
+  NEXT_PUBLIC_APP_URL: 'https://example.test',
   PORTAL_LOGIN_USERS_JSON: JSON.stringify(users),
   GMAIL_USER: 'legacy@example.test', GMAIL_REFRESH_TOKEN: 'legacy-global-token',
   GMAIL_APP_PASSWORD: 'legacy-fake-smtp'
@@ -250,4 +251,18 @@ test('audit storage failure prevents sending even with authorized token', async 
   fs.mkdirSync(file);
   try { assert.equal((await send.POST(request(message))).status,500); assert.equal(sent.length,0); }
   finally {fs.rmdirSync(file);}
+});
+
+test('reverse proxy localhost callback uses trusted public origin on success and errors', async () => {
+  await login(0); const st=await start();
+  profile={email:users[0].email,verified_email:true};
+  const call=state=>cb.GET({nextUrl:new URL('https://localhost:8080/api/auth/google/callback?code=fake&state='+state)});
+  assert.equal((await call(st)).headers.get('location'),'https://example.test/settings/gmail?connected=1');
+  assert.equal((await call(st)).headers.get('location'),'https://example.test/settings/gmail?error=invalid_state');
+});
+test('unauthenticated proxy request redirects to public login, not localhost or spoofed host', async () => {
+  for(const origin of ['https://localhost:8080','https://untrusted.example']){
+    const res=await middleware.middleware({nextUrl:new URL(origin+'/faye'),url:origin+'/faye',cookies:cookieContext});
+    assert.equal(res.headers.get('location'),'https://example.test/login?next=%2Ffaye');
+  }
 });

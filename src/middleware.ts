@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { publicOrigin } from "@/lib/auth/public-origin";
 const PORTAL_COOKIE = "sales_os_portal";
 
 const PUBLIC_PATHS = ["/login"];
@@ -47,7 +48,7 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/login", publicOrigin(request.nextUrl.origin));
     if (pathname !== "/") {
       loginUrl.searchParams.set("next", pathname);
     }
