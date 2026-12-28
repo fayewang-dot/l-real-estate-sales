@@ -1,4 +1,5 @@
 "use client";
+import type { EmailSignature } from "@/lib/signature/format";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,7 +26,7 @@ import {
 export { AD_FEE_EMAIL_STAGE, OFFER_INSTRUCTION_EMAIL_STAGE };
 
 interface GmailStatus {
-  senders?: string[];
+  senders?: string[]; signatureVersions?: Record<string,string>; signatures?: Record<string, EmailSignature>;
   configured: boolean;
   connected: boolean;
   canSend?: boolean;
@@ -106,7 +107,7 @@ export function EmailDraftPanel({
 
   const loadGmailStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/gmail/status");
+      const res = await fetch("/api/gmail/status", {cache:"no-store"});
       const status = await res.json();
       setGmail(status);
       setFrom((current) => status.senders?.includes(current) ? current : (status.email || ""));
@@ -132,7 +133,7 @@ export function EmailDraftPanel({
           to: recipients,
           subject: draft.subject,
           body: draft.bodyPlain,
-          from: from.trim() || undefined,
+          from: from.trim() || undefined, signatureVersion: gmail?.signatureVersions?.[from],
           cc: ccRecipients,
           bcc: bccRecipients,
           reviewed: true,
@@ -351,7 +352,7 @@ export function EmailDraftPanel({
           )}
         </div>
 
-        <EmailPreviewModal sender={from}
+        <EmailPreviewModal sender={from} signature={gmail?.signatures?.[from]}
           open={previewOpen}
           onClose={() => setPreviewOpen(false)}
           onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}
@@ -373,7 +374,7 @@ export function EmailDraftPanel({
         </h2>
         {panelBody}
       </div>
-      <EmailPreviewModal sender={from}
+      <EmailPreviewModal sender={from} signature={gmail?.signatures?.[from]}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         onConfirmSend={previewMode === "send" ? sendViaGmail : undefined}

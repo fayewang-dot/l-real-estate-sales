@@ -1,5 +1,7 @@
 "use client";
+import type { EmailSignature } from "@/lib/signature/format";
 
+import { stripLegacySignature } from "@/lib/signature/format";
 import { useEffect, useMemo, useState } from "react";
 import type { EmailTemplate, Listing, WorkflowStage } from "@/types/listing";
 import { WorkflowEmailBodyEditor, useWorkflowEmailBody } from "@/components/email/WorkflowEmailBodyEditor";
@@ -23,7 +25,7 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate, o
   const [cc, setCc] = useState("");
   const [bcc, setBcc] = useState("");
   const [reviewed, setReviewed] = useState(false);
-  const [gmail, setGmail] = useState<{ canSend?: boolean; connected?: boolean; email?: string | null; senders?: string[] } | null>(null);
+  const [gmail, setGmail] = useState<{ canSend?: boolean; connected?: boolean; email?: string | null; senders?: string[]; signatureVersions?: Record<string,string>; signatures?: Record<string, EmailSignature> } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"view" | "send">("view");
   const [sending, setSending] = useState(false);
@@ -34,12 +36,12 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate, o
   }, [stage.id]);
   useEffect(() => {
     if (!expanded) return;
-    fetch("/api/gmail/status").then((res) => res.json()).then((status) => { setGmail(status); setFrom((current) => status.senders?.includes(current) ? current : (status.email || "")); }).catch(() => setGmail({ connected: false }));
+    fetch("/api/gmail/status", {cache:"no-store"}).then((res) => res.json()).then((status) => { setGmail(status); setFrom((current) => status.senders?.includes(current) ? current : (status.email || "")); }).catch(() => setGmail({ connected: false }));
   }, [expanded]);
 
   const templateEmail = useMemo(() => buildEmailDraft(template, placeholdersFromListing(listing)), [template, listing]);
   const bodyEditor = useWorkflowEmailBody(listing, "inline:" + stage.id, templateEmail.bodyPlain, onEmailBodySaved);
-  const draft = { ...templateEmail, bodyPlain: bodyEditor.body };
+  const draft = { ...templateEmail, bodyPlain: stripLegacySignature(bodyEditor.body) };
   useEffect(() => { setReviewed(false); }, [draft.subject, draft.bodyPlain, to, from, cc, bcc]);
   const parse = (value: string) => value.split(/[,;\\n]+/).map((item) => item.trim()).filter(Boolean);
   const recipients = parse(to);
@@ -58,7 +60,7 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate, o
     if (!canSend) return;
     setSending(true); setResult(null);
     try {
-      const res = await fetch("/api/gmail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: recipients, from: from.trim() || undefined, cc: ccRecipients, bcc: bccRecipients, subject: draft.subject, body: draft.bodyPlain, reviewed: true }) });
+      const res = await fetch("/api/gmail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: recipients, from: from.trim() || undefined, signatureVersion: gmail?.signatureVersions?.[from], cc: ccRecipients, bcc: bccRecipients, subject: draft.subject, body: draft.bodyPlain, reviewed: true }) });
       const data = await res.json();
       if (!res.ok) { setResult(data.error || "Send failed"); return; }
       const updated: Listing = { ...listing, auditTrail: [...listing.auditTrail, createAuditEntry("Workflow email sent via Gmail", stage.label + " · To " + recipients.join(", ") + " · Subject: " + draft.subject, stage.canonical)], updatedAt: new Date().toISOString() };
@@ -84,6 +86,6 @@ export function InlineWorkflowTemplatePanel({ stage, listing, onListingUpdate, o
         {gmail && !(gmail.canSend ?? gmail.connected) && <p className="text-xs text-red-600">Connect Gmail in Settings before sending.</p>}{result && <p className="text-xs text-green-700">{result}</p>}
       </div>}
     </div>
-    <EmailPreviewModal sender={from} open={previewOpen} onClose={() => setPreviewOpen(false)} onConfirmSend={previewMode === "send" ? send : undefined} subject={draft.subject} recipients={recipients} body={draft.bodyPlain} sending={sending} confirmLabel="Confirm & send via Gmail" />
+    <EmailPreviewModal sender={from} signature={gmail?.signatures?.[from]} open={previewOpen} onClose={() => setPreviewOpen(false)} onConfirmSend={previewMode === "send" ? send : undefined} subject={draft.subject} recipients={recipients} body={draft.bodyPlain} sending={sending} confirmLabel="Confirm & send via Gmail" />
   </>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { stripLegacySignature } from "@/lib/signature/format";
 
 import { useEffect, useId, useState } from "react";
 import type { Listing } from "@/types/listing";
@@ -31,7 +32,7 @@ export function useWorkflowEmailBody(listing: Listing, emailKey: string, templat
       return false;
     } finally { setSaving(false); }
   }
-  return { body: value ?? templateBody, customized: value !== null, dirty, saving, message, error,
+  return { body: stripLegacySignature(value ?? templateBody), customized: value !== null, dirty, saving, message, error,
     edit: (text: string | null) => { setValue(text); setMessage(""); setError(false); }, save };
 }
 
@@ -44,7 +45,7 @@ export function WorkflowEmailBodyEditor({ draft, onChange, disabled = false }: {
     <textarea id={id} className="input min-h-[220px] whitespace-pre-wrap text-sm" value={draft.body}
       maxLength={MAX_EMAIL_BODY_LENGTH} disabled={draft.saving || disabled}
       onChange={e => { draft.edit(e.target.value); onChange(); }} />
-    <p className="text-xs text-slate-500">Changes apply only to this email for this property, not the original template. Any separate additional content is appended in the preview.</p>
+    <p className="text-xs text-slate-500">Changes apply only to this email for this property, not the original template. Any additional content is appended before the selected sender’s automatic signature.</p>
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" className="btn-primary text-xs py-1.5 px-3" disabled={!draft.dirty || draft.saving || disabled} onClick={() => void draft.save()}>{draft.saving ? "Saving…" : "Save email body"}</button>
       <button type="button" className="btn-secondary text-xs py-1.5 px-3" disabled={!draft.customized || draft.saving || disabled} onClick={() => { draft.edit(null); onChange(); }}>Reset to template</button>

@@ -2,7 +2,7 @@ import { requirePortalSession } from "@/lib/auth/require-portal-session";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleOAuthConfig } from "@/lib/gmail/config";
 import { SenderNotAuthorized } from "@/lib/gmail/team-send";
-import { sendWorkflowEmail } from "@/lib/gmail/send-mail";
+import { sendWorkflowEmail, SignatureChanged } from "@/lib/gmail/send-mail";
 
 function normalizeRecipients(
   to: string | string[] | undefined
@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
     body?: string;
     reviewed?: boolean;
     from?: string;
+    signatureVersion?: string;
     cc?: string | string[];
     bcc?: string | string[];
   };
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (!body || typeof body !== "object" || [body.from, body.subject, body.body].some(v => v !== undefined && typeof v !== "string") || [body.to, body.cc, body.bcc].some(v => v !== undefined && typeof v !== "string" && (!Array.isArray(v) || v.some(e => typeof e !== "string")))) return NextResponse.json({ error: "Invalid request fields" }, { status: 400 });
+  if (!body || typeof body !== "object" || [body.from, body.subject, body.body, body.signatureVersion].some(v => v !== undefined && typeof v !== "string") || [body.to, body.cc, body.bcc].some(v => v !== undefined && typeof v !== "string" && (!Array.isArray(v) || v.some(e => typeof e !== "string")))) return NextResponse.json({ error: "Invalid request fields" }, { status: 400 });
 
   if (body.reviewed !== true) {
     return NextResponse.json(
@@ -82,6 +83,7 @@ export async function POST(request: NextRequest) {
       from,
       cc,
       bcc,
+      signatureVersion: body.signatureVersion,
     });
     return NextResponse.json({
       ok: true,
@@ -92,6 +94,7 @@ export async function POST(request: NextRequest) {
       actor: result.actor,
     });
   } catch (err) {
+    if (err instanceof SignatureChanged) return NextResponse.json({ error: err.message }, { status: 409 });
     if (err instanceof SenderNotAuthorized) return NextResponse.json({ error: err.message }, { status: 403 });
     return NextResponse.json({ error: "Send failed. Verify the selected Gmail connection and recipients." }, { status: 500 });
   }

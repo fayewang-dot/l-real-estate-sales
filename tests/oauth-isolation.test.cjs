@@ -398,3 +398,74 @@ test('employee administration, password hashing, temporary password, email reset
   configUsers.savePortalCredentials(configUsers.getPortalCredentials().map(u=>u.email===other?{...u,resetHash:crypto.createHash('sha256').update(expired).digest('hex'),resetExpiresAt:Date.now()-1000}:u));
   assert.equal(resetService.completePasswordReset(expired,updated),false);
 });
+
+const signatureApi = require('../src/app/api/settings/signature/route.ts');
+const signatureStore = require('../src/lib/signature/storage.ts');
+const signatureFormat = require('../src/lib/signature/format.ts');
+test('signature settings require active identity and same origin, reject attempts to edit email or another employee', async () => {
+  configUsers.savePortalCredentials(users);
+  const fields={name:'Synthetic Staff',phone:'000 123 456',signOff:'Kind regards,'};
+  assert.equal((await signatureApi.GET()).status,401);
+  assert.equal((await signatureApi.PUT(request(fields))).status,401);
+  await login(0);
+  assert.equal((await signatureApi.PUT(request(fields,'https://evil.test'))).status,403);
+  assert.equal((await signatureApi.PUT(request({...fields,email:users[1].email}))).status,400);
+  assert.equal((await signatureApi.PUT(request({...fields,name:'Bad\nName'}))).status,400);
+  assert.equal((await signatureApi.PUT(request(fields))).status,200);
+  assert.deepEqual((await (await signatureApi.GET()).json()).signature,{email:users[0].email,...fields});
+  await login(1);
+  assert.notEqual((await (await signatureApi.GET()).json()).signature.name,fields.name);
+  assert.equal(signatureStore.readSignature(users[0].email).name,fields.name);
+});
+
+test('four-by-four signature matches authorized selected sender in actual mocked Gmail MIME, inline logo and BCC included', async () => {
+  for(let i=0;i<4;i++){
+    await login(i);
+    const fields={name:'Synthetic Sender '+i,phone:'000 555 000'+i,signOff:'Kind regards,'};
+    await signatureApi.PUT(request(fields));
+    await gmail.setGmailTokens(token(i));
+    await team.POST(teamRequest({enabled:true}));
+  }
+  for(let i=0;i<4;i++){
+    await login(i);
+    const view=await (await status.GET()).json();
+    for(let j=0;j<4;j++){
+      const from=users[j].email;
+      assert.equal(view.signatures[from].name,'Synthetic Sender '+j);
+      const res=await send.POST(request({...message,from,signatureVersion:view.signatureVersions[from],bcc:['bcc@example.test'],body:'Hello\n\nKind regards,\nFaye Wang\nL Real Estate'}));
+      assert.equal(res.status,200);
+      const raw=Buffer.from(sent.at(-1).requestBody.raw,'base64url').toString();
+      assert.match(raw,/Content-Type: multipart\/alternative/);
+      assert.match(raw,/Content-ID: <lre-email-signature-logo>/);
+      assert.match(raw,/Content-Type: image\/png/);
+      assert.ok(raw.includes('From: '+from+'\r\n'));
+      assert.ok(raw.includes('Bcc: bcc@example.test\r\n'));
+      assert.ok(raw.includes('Synthetic Sender '+j));
+      assert.ok(raw.includes('000 555 000'+j));
+      assert.ok(!raw.includes('Faye Wang'));
+      assert.equal(sent.at(-1).authAccessToken,'access-'+j);
+    }
+  }
+  assert.equal(sent.length,16);
+});
+
+test('signature preview revision invalidated by owner edit and unauthorized sender profiles hidden', async()=>{
+  await login(0); await gmail.setGmailTokens(token(0));
+  await login(1); await gmail.setGmailTokens(token(1)); await team.POST(teamRequest({enabled:true}));
+  await login(0); const view=await (await status.GET()).json();
+  assert.ok(view.signatures[users[1].email]);
+  assert.ok(!view.signatures[users[2].email]);
+  await login(1); await signatureApi.PUT(request({name:'Changed',phone:'000',signOff:'Regards,'}));
+  await login(0);
+  assert.equal((await send.POST(request({...message,from:users[1].email,signatureVersion:view.signatureVersions[users[1].email]}))).status,409);
+  assert.equal(sent.length,0);
+});
+
+test('legacy bilingual signoffs are removed; HTML stays escaped; unrelated body text remains intact',()=>{
+  const legacy='Hello\n\nKind Regards,\n\nFaye Wang\nSales Consultant\nL Real Estate\n\n---\n\n你好\n\n此致\n王菲（Faye Wang）\nL Real Estate';
+  assert.equal(signatureFormat.stripLegacySignature(legacy),'Hello\n\n---\n\n你好');
+  assert.equal(signatureFormat.stripLegacySignature('Faye Wang called the vendor.'),'Faye Wang called the vendor.');
+  const html=signatureFormat.signatureHtml('<script>alert(1)</script>',{email:'test@example.test',name:'<img>',phone:'',signOff:'Regards,'},'test-cid');
+  assert.ok(html.includes('&lt;script&gt;')); assert.ok(html.includes('&lt;img&gt;'));
+  assert.ok(!html.includes('<script>'));
+});

@@ -11,6 +11,7 @@ const navItems = [
   { href: "/sales", label: "Sales" },
   { href: "/templates", label: "Templates" },
   { href: "/settings/gmail", label: "Gmail" },
+  { href: "/settings/signature", label: "Signature" },
   { href: "/settings/payment", label: "Payment" },
 ];
 

@@ -1,4 +1,6 @@
 "use client";
+import { SignaturePreview } from "./SignaturePreview";
+import type { EmailSignature } from "@/lib/signature/format";
 
 export function EmailPreviewModal({
   open,
@@ -6,6 +8,7 @@ export function EmailPreviewModal({
   onConfirmSend,
   subject,
   sender,
+  signature,
   recipients,
   body,
   sending,
@@ -16,6 +19,7 @@ export function EmailPreviewModal({
   onConfirmSend?: () => void;
   subject: string;
   sender?: string;
+  signature?: EmailSignature;
   recipients: string[];
   body: string;
   sending?: boolean;
@@ -64,6 +68,7 @@ export function EmailPreviewModal({
             <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-800">
               {body}
             </pre>
+            {signature ? <SignaturePreview signature={signature}/> : <p className="mt-2 text-xs text-slate-500">Select an authorized sender to preview their email signature.</p>}
           </div>
         </div>
 
@@ -75,7 +80,7 @@ export function EmailPreviewModal({
             <button
               type="button"
               className="btn-primary"
-              disabled={sending}
+              disabled={sending || !signature}
               onClick={onConfirmSend}
             >
               {sending ? "Sending…" : confirmLabel}

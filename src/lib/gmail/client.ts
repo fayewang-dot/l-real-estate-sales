@@ -1,3 +1,6 @@
+import MailComposer from "nodemailer/lib/mail-composer";
+import path from "path";
+import { signatureText, signatureHtml, stripLegacySignature, type EmailSignature } from "@/lib/signature/format";
 import { google } from "googleapis";
 import { getGoogleOAuthConfig } from "./config";
 import { sameEmail, type GmailTokens } from "./session";
@@ -84,7 +87,7 @@ function encodeMimeMessage(raw: string): string {
 
 export async function sendGmailMessage(
   stored: GmailTokens,
-  options: { to: string; subject: string; body: string; from?: string; cc?: string | string[]; bcc?: string | string[] }
+  options: { to: string; subject: string; body: string; from?: string; cc?: string | string[]; bcc?: string | string[]; signature?: EmailSignature }
 ): Promise<{ refreshed: GmailTokens | null; messageId?: string }> {
   if (!stored.email || (options.from && !sameEmail(options.from, stored.email))) throw new Error("Sender must match connected mailbox");
   const headers = [options.to, options.subject, ...[options.cc, options.bcc].flatMap(v => Array.isArray(v) ? v : v ? [v] : [])];
@@ -92,7 +95,19 @@ export async function sendGmailMessage(
   const { client, refreshed } = await getAuthorizedClient(stored);
   const gmail = google.gmail({ version: "v1", auth: client });
 
-  const mime = [
+  if (options.signature && !sameEmail(options.signature.email, stored.email)) throw new Error("Signature must match connected mailbox");
+  const cid = "lre-email-signature-logo";
+  const buildSignedMime = async (signature: EmailSignature) => {
+    const node = new MailComposer({
+    from: stored.email, to: options.to, cc: options.cc, bcc: options.bcc, subject: options.subject,
+    text: stripLegacySignature(options.body)+"\n\n"+signatureText(signature),
+    html: signatureHtml(options.body,signature,cid),
+    attachments: [{filename:"lre-logo.png",path:path.join(process.cwd(),"public","logo","email-signature.png"),cid,contentType:"image/png"}],
+    }).compile();
+    node.keepBcc = true; // Gmail API needs envelope recipients in the raw MIME.
+    return (await node.build()).toString("utf8");
+  };
+  const mime = options.signature ? await buildSignedMime(options.signature) : [
     `To: ${options.to}`,
     `From: ${stored.email}`,
     ...(options.cc && (Array.isArray(options.cc) ? options.cc.length : options.cc) ? [`Cc: ${Array.isArray(options.cc) ? options.cc.join(", ") : options.cc}`] : []),

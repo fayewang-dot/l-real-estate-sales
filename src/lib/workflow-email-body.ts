@@ -1,3 +1,4 @@
+import { stripLegacySignature } from "@/lib/signature/format";
 import type { Listing } from "@/types/listing";
 
 export const MAX_EMAIL_BODY_LENGTH = 100_000;
@@ -20,6 +21,6 @@ export function withBodyOverride(listing: Listing, key: string, value: string | 
 }
 
 export function composeEmailBody(template: string, override: string | null, additional = ""): string {
-  const body = override ?? template;
+  const body = stripLegacySignature(override ?? template);
   return additional.trim() ? `${body}\n\n${additional.trim()}` : body;
 }
